@@ -2,6 +2,11 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/); until 1.0 a minor version may change the command line.
 
+## 0.1.1
+
+- `launchpad merge` uses your git identity, and works on machines with none configured.
+- Release builds for Intel Macs run on current GitHub runners.
+
 ## 0.1.0 (preview)
 
 First public release.

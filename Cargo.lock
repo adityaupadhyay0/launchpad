@@ -239,14 +239,14 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "lp-adapters"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "lp-agent"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lp-core",
  "lp-exec",
@@ -264,7 +264,7 @@ dependencies = [
 
 [[package]]
 name = "lp-bench"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lp-repo",
  "serde",
@@ -275,7 +275,7 @@ dependencies = [
 
 [[package]]
 name = "lp-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "clap",
  "lp-adapters",
@@ -307,7 +307,7 @@ dependencies = [
 
 [[package]]
 name = "lp-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "thiserror",
@@ -316,7 +316,7 @@ dependencies = [
 
 [[package]]
 name = "lp-declared"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lp-history",
  "lp-repo",
@@ -327,7 +327,7 @@ dependencies = [
 
 [[package]]
 name = "lp-deliver"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "tempfile",
@@ -337,7 +337,7 @@ dependencies = [
 
 [[package]]
 name = "lp-exec"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "tempfile",
@@ -346,7 +346,7 @@ dependencies = [
 
 [[package]]
 name = "lp-gov"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lp-core",
  "thiserror",
@@ -354,7 +354,7 @@ dependencies = [
 
 [[package]]
 name = "lp-history"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "tempfile",
@@ -363,7 +363,7 @@ dependencies = [
 
 [[package]]
 name = "lp-insights"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lp-learn",
  "lp-repo",
@@ -377,7 +377,7 @@ dependencies = [
 
 [[package]]
 name = "lp-learn"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lp-core",
  "lp-ledger",
@@ -392,7 +392,7 @@ dependencies = [
 
 [[package]]
 name = "lp-ledger"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lp-core",
  "serde",
@@ -404,7 +404,7 @@ dependencies = [
 
 [[package]]
 name = "lp-mcp-client"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -414,7 +414,7 @@ dependencies = [
 
 [[package]]
 name = "lp-model"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -424,7 +424,7 @@ dependencies = [
 
 [[package]]
 name = "lp-observe"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lp-declared",
  "lp-history",
@@ -437,7 +437,7 @@ dependencies = [
 
 [[package]]
 name = "lp-ops"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -446,7 +446,7 @@ dependencies = [
 
 [[package]]
 name = "lp-org"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lp-core",
  "lp-learn",
@@ -461,7 +461,7 @@ dependencies = [
 
 [[package]]
 name = "lp-parallel"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lp-repo",
  "serde",
@@ -472,7 +472,7 @@ dependencies = [
 
 [[package]]
 name = "lp-plan"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lp-model",
  "serde",
@@ -483,7 +483,7 @@ dependencies = [
 
 [[package]]
 name = "lp-repo"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -494,7 +494,7 @@ dependencies = [
 
 [[package]]
 name = "lp-runtime"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lp-exec",
  "lp-ledger",
@@ -506,7 +506,7 @@ dependencies = [
 
 [[package]]
 name = "lp-surface"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lp-agent",
  "lp-core",
@@ -533,7 +533,7 @@ dependencies = [
 
 [[package]]
 name = "lp-verify"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lp-core",
  "lp-exec",
@@ -546,7 +546,7 @@ dependencies = [
 
 [[package]]
 name = "lp-work"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lp-core",
  "serde",
@@ -557,7 +557,7 @@ dependencies = [
 
 [[package]]
 name = "lp-workflow"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
