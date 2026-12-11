@@ -1,0 +1,29 @@
+# Proof before code: agree on what will prove the change, then write the code.
+schema = 1
+name = "proof-first"
+title = "Proof before code"
+version = "1.0.0"
+principle = "Decide what will prove the work is done before any code exists. The proof is a set of failing tests a person approves; the code is done when exactly that proof passes."
+source = "Launchpad; after the long practice of stating acceptance tests first"
+harness = "strict"
+
+[[stages]]
+id = "prove"
+instruction = "Write tests that state every acceptance criterion as an executable check. Change only test files. Each test must fail now, for the reason that the behaviour is missing."
+scope = "tests"
+check = "tests_fail"
+
+[[stages]]
+id = "approve-proof"
+instruction = "A person reads the proof: do these tests say what done means? Approve, or send it back with what is missing."
+scope = "any"
+check = "approval"
+role = "approver"
+
+[[stages]]
+id = "build"
+instruction = "Make the approved tests pass with the smallest change that does it. Do not touch the tests from the proof stage."
+scope = "code"
+check = "tests_pass"
+max_changed_lines = 300
+max_changed_files = 10

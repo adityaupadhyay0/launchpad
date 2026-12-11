@@ -1,0 +1,14 @@
+schema = 1
+name = "child"
+title = "Child"
+version = "1.0.0"
+principle = "Extends red-green with a review."
+harness = "strict"
+extends = "red-green"
+
+[[stages]]
+id = "review"
+instruction = "A person reviews the green change."
+scope = "any"
+check = "approval"
+after = "red"

@@ -1,0 +1,36 @@
+# Spec first: write the spec, agree on it, then test and build to it.
+schema = 1
+name = "spec-first"
+title = "Spec first"
+version = "1.0.0"
+principle = "A short written spec is the cheapest place to find a wrong idea. Write it, have a person approve it, then build to it with tests as the proof."
+source = "Launchpad; after spec-driven development practice"
+harness = "strict"
+
+[[stages]]
+id = "spec"
+instruction = "Write a short spec in docs/specs/ (a new Markdown file named after the work item): the problem, the behaviour as numbered acceptance criteria, what is out of scope, and open risks. Change nothing else."
+scope = "any"
+check = "none"
+max_changed_lines = 200
+max_changed_files = 1
+
+[[stages]]
+id = "approve-spec"
+instruction = "A person reads the spec and approves it, or sends it back with what to change."
+scope = "any"
+check = "approval"
+role = "approver"
+
+[[stages]]
+id = "tests"
+instruction = "Write tests for each acceptance criterion in the approved spec. Change only test files; the tests must fail now."
+scope = "tests"
+check = "tests_fail"
+
+[[stages]]
+id = "build"
+instruction = "Implement the spec until its tests pass. Do not change the tests. If the spec turns out wrong, say so in your final line rather than quietly building something else."
+scope = "code"
+check = "tests_pass"
+max_changed_lines = 400

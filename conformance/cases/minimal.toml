@@ -1,0 +1,12 @@
+name = "minimal"
+schema = 1
+title = "Case"
+version = "1.0.0"
+principle = "Conformance case."
+harness = "standard"
+
+[[stages]]
+id = "implement"
+instruction = "Make the change and keep every test green."
+scope = "any"
+check = "tests_pass"

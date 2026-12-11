@@ -1,0 +1,23 @@
+{
+  "language": "launchpad-workflow",
+  "schema": 1,
+  "how": "Put every file of cases/ in one folder as a repository's .launchpad/workflows/. Load each case by name. A valid case must resolve (extends applied) to exactly these stage ids, and each stage's promise must read as given. An invalid case must be refused with an error containing the given words.",
+  "cases": [
+    {"name": "minimal", "valid": true, "stages": ["implement"], "promises": ["any file may change · all tests must pass"]},
+    {"name": "red-green", "valid": true, "stages": ["red", "green"], "promises": ["only tests may change · the new tests must fail", "code only, tests untouched · all tests must pass · at most 40 lines in 3 files"]},
+    {"name": "gated", "valid": true, "stages": ["draft", "review", "finish"], "promises": ["any file may change · no automatic check", "any file may change · a person (approver) must approve", "any file may change · all tests must pass"]},
+    {"name": "linted", "valid": true, "stages": ["lint", "finish"], "promises": ["any file may change · `cargo clippy` must succeed", "any file may change · all tests must pass"]},
+    {"name": "child", "valid": true, "stages": ["red", "review", "green"]},
+    {"name": "future", "valid": false, "error": "unsupported schema 9"},
+    {"name": "bad-name", "valid": false, "error": "invalid name"},
+    {"name": "bad-version", "valid": false, "error": "invalid version"},
+    {"name": "no-stages", "valid": false, "error": "no stages"},
+    {"name": "duplicate", "valid": false, "error": "duplicate stage id: a"},
+    {"name": "ends-red", "valid": false, "error": "the last stage must check tests_pass"},
+    {"name": "no-command", "valid": false, "error": "stage lint: a command check needs a command"},
+    {"name": "zero-budget", "valid": false, "error": "stage implement: max_changed_lines must be at least 1"},
+    {"name": "bad-role", "valid": false, "error": "stage review: unknown role intern"},
+    {"name": "loop-a", "valid": false, "error": "extends cycle"},
+    {"name": "bad-anchor", "valid": false, "error": "after/before unknown stage nowhere"}
+  ]
+}

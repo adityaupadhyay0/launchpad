@@ -1,0 +1,20 @@
+name = "red-green"
+schema = 1
+title = "Case"
+version = "1.0.0"
+principle = "Conformance case."
+harness = "standard"
+
+[[stages]]
+id = "red"
+instruction = "Write failing tests for the behaviour."
+scope = "tests"
+check = "tests_fail"
+
+[[stages]]
+id = "green"
+instruction = "Make the tests pass with the smallest change."
+scope = "code"
+check = "tests_pass"
+max_changed_lines = 40
+max_changed_files = 3

@@ -1,0 +1,12 @@
+name = "ends-red"
+schema = 1
+title = "Case"
+version = "1.0.0"
+principle = "Conformance case."
+harness = "standard"
+
+[[stages]]
+id = "red"
+instruction = "Write failing tests for the behaviour."
+scope = "tests"
+check = "tests_fail"

@@ -1,0 +1,13 @@
+# The default way of working: plan, implement, verify, retry with feedback.
+schema = 1
+name = "change"
+title = "Change"
+version = "1.0.0"
+principle = "Plan, then implement in small verified steps: every change is checked before it is offered."
+harness = "standard"
+
+[[stages]]
+id = "implement"
+instruction = "Implement the plan."
+scope = "any"
+check = "tests_pass"

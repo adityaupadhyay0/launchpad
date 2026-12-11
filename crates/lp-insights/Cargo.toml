@@ -1,0 +1,24 @@
+[package]
+name = "lp-insights"
+description = "Launchpad insights: a Git X-ray of a team or organisation (teams, time sinks, agent readiness, automation, practices worth spreading)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+lp-learn.workspace = true
+lp-repo.workspace = true
+lp-workflow.workspace = true
+toml.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,28 @@
+# Red, green, refactor: the full test-driven cycle, refactor step included.
+schema = 1
+name = "tdd"
+title = "Test-driven development (red, green, refactor)"
+version = "1.0.0"
+principle = "Red: a failing test states the next behaviour. Green: the simplest code makes it pass. Refactor: improve the design while every test stays green."
+source = "After Kent Beck, Test-Driven Development: By Example (2002)"
+harness = "strict"
+
+[[stages]]
+id = "red"
+instruction = "Write the next failing test for the behaviour asked for. Change only test files. It must fail because the behaviour does not exist yet."
+scope = "tests"
+check = "tests_fail"
+
+[[stages]]
+id = "green"
+instruction = "Make the failing test pass with the simplest change, even if it is not pretty. Do not change the tests."
+scope = "code"
+check = "tests_pass"
+max_changed_lines = 200
+
+[[stages]]
+id = "refactor"
+instruction = "Improve names, remove duplication and simplify the code you just wrote without changing behaviour. Every test must stay green. Do not change the tests."
+scope = "code"
+check = "tests_pass"
+max_changed_lines = 150

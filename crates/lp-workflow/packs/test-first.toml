@@ -1,0 +1,20 @@
+# Red, then green: the new tests must fail before the change and pass after it.
+schema = 1
+name = "test-first"
+title = "Test-first change"
+version = "1.0.0"
+principle = "Write a failing test that states the behaviour, then make it pass with the simplest change. Proof: the tests fail before and pass after."
+source = "Kent Beck, Test-Driven Development: By Example (2002)"
+harness = "strict"
+
+[[stages]]
+id = "red"
+instruction = "Write tests that state the acceptance criteria. Change only test files. The new tests must fail because the behaviour does not exist yet."
+scope = "tests"
+check = "tests_fail"
+
+[[stages]]
+id = "green"
+instruction = "Make the failing tests pass with the simplest change. Do not change the tests written in the previous stage."
+scope = "code"
+check = "tests_pass"

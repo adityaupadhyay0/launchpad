@@ -1,0 +1,24 @@
+name = "gated"
+schema = 1
+title = "Case"
+version = "1.0.0"
+principle = "Conformance case."
+harness = "standard"
+
+[[stages]]
+id = "draft"
+instruction = "Draft the change for review by a person."
+scope = "any"
+check = "none"
+
+[[stages]]
+id = "review"
+instruction = "A person reviews the draft."
+scope = "any"
+check = "approval"
+
+[[stages]]
+id = "finish"
+instruction = "Finish the change and keep tests green."
+scope = "any"
+check = "tests_pass"

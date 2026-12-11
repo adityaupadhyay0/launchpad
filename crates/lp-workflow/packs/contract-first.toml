@@ -1,0 +1,15 @@
+# The workflow that built Launchpad: a lead fixes the contract as failing tests, the cheapest
+# capable model implements it, and nothing merges without the verification floor.
+schema = 1
+name = "contract-first"
+title = "Contract-first change"
+version = "1.0.0"
+principle = "The lead states the contract as exact rules and failing tests before any code is written; the implementer may not touch the tests, and the change is accepted only when they pass. Proof: the contract existed first and still holds."
+source = "Bertrand Meyer, Object-Oriented Software Construction (Design by Contract, 1988); Gojko Adzic, Specification by Example (2011)"
+harness = "strict"
+
+[[stages]]
+id = "implement"
+instruction = "Implement the contract in the work item. The tests that express it already exist and fail: make them pass without changing any test file. Follow exact names, messages and orders given in the contract."
+scope = "code"
+check = "tests_pass"

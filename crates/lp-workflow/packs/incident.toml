@@ -1,0 +1,20 @@
+# Reproduce, fix, learn: the failure becomes a test before it becomes a fix.
+schema = 1
+name = "incident"
+title = "Incident response"
+version = "1.0.0"
+principle = "Reproduce the failure as a test before fixing it, fix it with the smallest change, and write a blameless postmortem so the system, not a person, learns. Proof: the reproducing test fails before the fix and passes after."
+source = "Betsy Beyer et al., Site Reliability Engineering (O'Reilly, 2016), ch. 15: Postmortem Culture"
+harness = "strict"
+
+[[stages]]
+id = "reproduce"
+instruction = "Write a test that reproduces the reported failure. Change only test files. The test must fail now, for the reason described in the report."
+scope = "tests"
+check = "tests_fail"
+
+[[stages]]
+id = "fix"
+instruction = "Fix the failure with the smallest change that makes the reproducing test pass. Do not change the tests."
+scope = "code"
+check = "tests_pass"

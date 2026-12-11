@@ -1,0 +1,22 @@
+# Tidy first: make the change easy, then make the easy change.
+schema = 1
+name = "tidy-first"
+title = "Tidy first"
+version = "1.0.0"
+principle = "Separate structure from behaviour. First a small tidying that changes no behaviour and makes the change easy; then the behaviour change, small and clear. Reviewers see two simple diffs instead of one tangled one."
+source = "After Kent Beck, Tidy First? (2023)"
+harness = "strict"
+
+[[stages]]
+id = "tidy"
+instruction = "Make the coming change easy without changing behaviour: extract or rename, reorder, remove dead code, add a guard clause. No new behaviour. Every existing test must still pass. Keep it small."
+scope = "code"
+check = "tests_pass"
+max_changed_lines = 80
+
+[[stages]]
+id = "change"
+instruction = "Now make the behaviour change on top of the tidied code, with tests for the new behaviour. Keep it focused on what was asked."
+scope = "any"
+check = "tests_pass"
+max_changed_lines = 300

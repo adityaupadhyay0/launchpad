@@ -1,0 +1,16 @@
+[package]
+name = "lp-gov"
+description = "Launchpad governance: autonomy decisions and profile-change authorization"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+lp-core.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

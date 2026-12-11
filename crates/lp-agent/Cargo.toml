@@ -1,0 +1,28 @@
+[package]
+name = "lp-agent"
+description = "Launchpad general path: plan, implement, verify, retry with feedback, record evidence"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+lp-core.workspace = true
+lp-model.workspace = true
+lp-plan.workspace = true
+lp-exec.workspace = true
+lp-verify.workspace = true
+lp-ledger.workspace = true
+lp-repo.workspace = true
+lp-workflow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

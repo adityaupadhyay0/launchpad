@@ -1,0 +1,19 @@
+[package]
+name = "lp-bench"
+description = "LP-Bench: Launchpad's own benchmark (history suite and skills arena)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+lp-repo.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

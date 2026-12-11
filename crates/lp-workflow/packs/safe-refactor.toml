@@ -1,0 +1,14 @@
+# Change the structure, keep the behaviour: tests are untouched and still pass.
+schema = 1
+name = "safe-refactor"
+title = "Safe refactor"
+version = "1.0.0"
+principle = "A refactoring changes the structure of code without changing its behaviour. Proof: no test is edited, and every test still passes."
+source = "Martin Fowler, Refactoring: Improving the Design of Existing Code (2nd ed., 2018)"
+harness = "strict"
+
+[[stages]]
+id = "refactor"
+instruction = "Restructure the code as planned without changing its behaviour. Do not change any test file."
+scope = "code"
+check = "tests_pass"

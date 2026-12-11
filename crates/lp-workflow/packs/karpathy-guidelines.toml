@@ -1,0 +1,22 @@
+# Think first, change little, prove it: coding guidelines in the spirit of Andrej Karpathy's public observations.
+schema = 1
+name = "karpathy-guidelines"
+title = "Karpathy-style coding guidelines"
+version = "1.0.0"
+principle = "Think before coding, keep changes minimal and surgical, and drive the work with verifiable goals: state assumptions, prefer the simpler approach, touch only what you must."
+source = "forrestchang/andrej-karpathy-skills (MIT), after Andrej Karpathy's public observations; not written or endorsed by him"
+harness = "strict"
+
+[[stages]]
+id = "write-tests"
+instruction = "Before any implementation, turn the task into verifiable goals: write tests that reproduce the bug or state the new behaviour, including invalid inputs. State your assumptions in a short comment at the top of the new test. Change only test files; the tests must fail now."
+scope = "tests"
+check = "tests_fail"
+
+[[stages]]
+id = "implement"
+instruction = "Write the minimum code that solves the problem, nothing speculative: no extra features, flexibility, configuration or abstractions for single-use code. Touch only what you must; do not improve adjacent code, comments or formatting, and match the existing style. Remove what your change made unused, but leave pre-existing dead code alone."
+scope = "code"
+check = "tests_pass"
+max_changed_lines = 150
+max_changed_files = 5

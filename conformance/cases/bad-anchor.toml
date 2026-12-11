@@ -1,0 +1,14 @@
+schema = 1
+name = "bad-anchor"
+title = "C"
+version = "1.0.0"
+principle = "p"
+harness = "standard"
+extends = "minimal"
+
+[[stages]]
+id = "extra"
+instruction = "Something extra after a stage that is not there."
+scope = "any"
+check = "none"
+after = "nowhere"

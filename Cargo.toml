@@ -1,0 +1,49 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/adityaupadhyay0/launchpad"
+rust-version = "1.85"
+
+[workspace.dependencies]
+lp-core = { path = "crates/lp-core" }
+lp-ops = { path = "crates/lp-ops" }
+lp-gov = { path = "crates/lp-gov" }
+lp-ledger = { path = "crates/lp-ledger" }
+lp-repo = { path = "crates/lp-repo" }
+lp-history = { path = "crates/lp-history" }
+lp-declared = { path = "crates/lp-declared" }
+lp-observe = { path = "crates/lp-observe" }
+lp-exec = { path = "crates/lp-exec" }
+lp-verify = { path = "crates/lp-verify" }
+lp-model = { path = "crates/lp-model" }
+lp-plan = { path = "crates/lp-plan" }
+lp-agent = { path = "crates/lp-agent" }
+lp-workflow = { path = "crates/lp-workflow" }
+lp-surface = { path = "crates/lp-surface" }
+lp-learn = { path = "crates/lp-learn" }
+lp-deliver = { path = "crates/lp-deliver" }
+lp-bench = { path = "crates/lp-bench" }
+lp-insights = { path = "crates/lp-insights" }
+lp-parallel = { path = "crates/lp-parallel" }
+lp-org = { path = "crates/lp-org" }
+lp-adapters = { path = "crates/lp-adapters" }
+lp-mcp-client = { path = "crates/lp-mcp-client" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.9"
+thiserror = "2"
+sha2 = "0.10"
+clap = { version = "4", features = ["derive"] }
+tempfile = "3"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"

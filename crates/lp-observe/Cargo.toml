@@ -1,0 +1,23 @@
+[package]
+name = "lp-observe"
+description = "Launchpad observation mode: read-only assessment of a repository"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+lp-repo.workspace = true
+lp-history.workspace = true
+lp-declared.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

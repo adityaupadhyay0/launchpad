@@ -1,0 +1,6 @@
+name = "no-stages"
+schema = 1
+title = "Case"
+version = "1.0.0"
+principle = "Conformance case."
+harness = "standard"

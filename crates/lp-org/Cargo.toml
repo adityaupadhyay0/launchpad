@@ -1,0 +1,25 @@
+[package]
+name = "lp-org"
+version.workspace = true
+edition.workspace = true
+description = "Launchpad for organisations: people, review routing, autonomy, defects, lessons, workspaces"
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+lp-ledger.workspace = true
+lp-learn.workspace = true
+lp-workflow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+lp-core.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

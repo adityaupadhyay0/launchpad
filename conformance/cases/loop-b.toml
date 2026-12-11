@@ -1,0 +1,7 @@
+schema = 1
+name = "loop-b"
+title = "B"
+version = "1.0.0"
+principle = "p"
+harness = "standard"
+extends = "loop-a"

@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Launchpad · Workflow studio</title>
+<style>
+  :root {
+    --bg: #0b0b10;
+    --panel: #12121a;
+    --card: linear-gradient(180deg, #1a1a25 0%, #13131c 100%);
+    --card-flat: #16161f;
+    --line: #262633;
+    --line-soft: #1e1e29;
+    --text: #ecebf5;
+    --muted: #9b98ad;
+    --faint: #6d6a80;
+    --lavender: #b9a6ff;
+    --lavender-soft: rgba(185, 166, 255, 0.14);
+    --gold: #e8c468;
+    --gold-soft: rgba(232, 196, 104, 0.14);
+    --mint: #7ee0b5;
+    --mint-soft: rgba(126, 224, 181, 0.13);
+    --coral: #ff7a7a;
+    --coral-soft: rgba(255, 122, 122, 0.13);
+    --shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 10px 30px rgba(0, 0, 0, 0.35);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --fast: 120ms;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f6f5fb;
+      --panel: #ffffff;
+      --card: linear-gradient(180deg, #ffffff 0%, #fafaff 100%);
+      --card-flat: #ffffff;
+      --line: #e3e1ee;
+      --line-soft: #eceaf4;
+      --text: #17151f;
+      --muted: #5f5b72;
+      --faint: #8a869c;
+      --lavender: #6a52d9;
+      --lavender-soft: rgba(106, 82, 217, 0.1);
+      --gold: #a77a0d;
+      --gold-soft: rgba(167, 122, 13, 0.1);
+      --mint: #138a5a;
+      --mint-soft: rgba(19, 138, 90, 0.1);
+      --coral: #c93c3c;
+      --coral-soft: rgba(201, 60, 60, 0.1);
+      --shadow: 0 1px 2px rgba(20, 16, 40, 0.06), 0 8px 24px rgba(20, 16, 40, 0.06);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--lavender); outline-offset: 2px; }
+  .topnav { display: flex; align-items: center; gap: 18px; padding: 10px 20px; border-bottom: 1px solid var(--line-soft); }
+  .topnav .brand { font-weight: 700; letter-spacing: 0.02em; }
+  .topnav .brand span { color: var(--gold); }
+  .topnav a { color: var(--muted); text-decoration: none; }
+  .topnav a[aria-current="page"] { color: var(--text); border-bottom: 2px solid var(--lavender); padding-bottom: 2px; }
+  .app { display: grid; grid-template-columns: 290px minmax(0, 1fr) 330px; height: calc(100vh - 45px); }
+  .rail, .side { background: var(--panel); overflow: auto; }
+  .rail { border-right: 1px solid var(--line-soft); padding: 14px 12px; }
+  .side { border-left: 1px solid var(--line-soft); padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+  .main { overflow: auto; padding: 22px 32px 60px; }
+  .search { width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); }
+  .rail-actions { display: flex; gap: 6px; margin: 10px 0 4px; }
+  .group { margin-top: 14px; }
+  .group h3 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.09em; color: var(--faint); font-weight: 600; }
+  .item { display: block; width: 100%; text-align: left; border: 1px solid transparent; background: none; padding: 8px 9px; border-radius: 9px; cursor: pointer; transition: background var(--fast), border-color var(--fast); }
+  .item:hover { background: var(--lavender-soft); }
+  .item[aria-current="true"] { background: var(--lavender-soft); border-color: var(--lavender); }
+  .item .nm { font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .item .sn { color: var(--muted); font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--gold); display: inline-block; }
+  .btn { border: 1px solid var(--line); background: var(--card-flat); padding: 6px 11px; border-radius: 9px; cursor: pointer; transition: border-color var(--fast), background var(--fast); }
+  .btn:hover { border-color: var(--lavender); }
+  .btn.primary { background: var(--lavender); color: #14111f; border-color: var(--lavender); font-weight: 650; }
+  .btn.primary:disabled { background: transparent; color: var(--faint); border-color: var(--line); cursor: not-allowed; }
+  .btn.small { padding: 3px 8px; font-size: 12px; }
+  .btn.ghost { background: none; }
+  .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .head h1 { margin: 0; font-size: 22px; letter-spacing: -0.01em; }
+  .head .meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; padding: 2px; background: var(--bg); gap: 2px; flex-wrap: wrap; }
+  .seg button { border: 0; background: none; padding: 5px 11px; border-radius: 8px; cursor: pointer; color: var(--muted); transition: background var(--fast), color var(--fast); }
+  .seg button[aria-pressed="true"] { background: var(--lavender-soft); color: var(--text); box-shadow: 0 0 0 1px var(--lavender) inset; }
+  .seg kbd { font: 10px var(--mono); color: var(--faint); margin-left: 4px; }
+  .sentence-big { font-size: 26px; line-height: 1.35; margin: 40px 0; max-width: 46ch; letter-spacing: -0.01em; }
+  .principle { color: var(--muted); font-style: italic; margin: 10px 0 18px; }
+  .bar { display: flex; align-items: center; gap: 12px; margin: 18px 0; flex-wrap: wrap; }
+  .bar .label { color: var(--faint); font-size: 12px; }
+  .pipeline { position: relative; display: flex; flex-direction: column; gap: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; box-shadow: var(--shadow); transition: border-color var(--fast); }
+  .card:hover { border-color: #3a3550; }
+  .card.dragging { opacity: 0.5; }
+  .card.over { border-color: var(--gold); }
+  .stage-top { display: flex; align-items: center; gap: 10px; }
+  .num { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 600 12px var(--mono); background: var(--lavender-soft); color: var(--lavender); flex: none; }
+  .sid { font-weight: 650; font-family: var(--mono); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+  .chip { font-size: 12px; padding: 2px 9px; border-radius: 999px; background: var(--line-soft); color: var(--muted); white-space: nowrap; }
+  .chip.scope { background: var(--lavender-soft); color: var(--lavender); }
+  .chip.check { background: var(--mint-soft); color: var(--mint); }
+  .chip.budget { background: var(--gold-soft); color: var(--gold); }
+  .instr { color: var(--muted); margin: 8px 0 0 34px; }
+  .connector { width: 2px; height: 14px; background: var(--line); margin-left: 27px; }
+  .insert { margin: 2px 0 2px 16px; }
+  .insert .btn { border-style: dashed; color: var(--faint); }
+  .field { margin: 12px 0 0 34px; }
+  .field > label, .field > .fl { display: block; font-size: 12px; color: var(--faint); margin-bottom: 4px; }
+  textarea, input[type="text"], input[type="number"] { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 7px 9px; }
+  textarea { resize: vertical; min-height: 56px; }
+  .stepper { display: inline-flex; align-items: center; gap: 6px; }
+  .stepper input { width: 84px; }
+  .hint { color: var(--faint); font-size: 12px; margin-left: 8px; }
+  details.more { margin: 12px 0 0 34px; }
+  details.more summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+  .src { font: 13px/1.55 var(--mono); min-height: 440px; white-space: pre; }
+  .stage-tools { display: flex; gap: 4px; margin-left: 6px; }
+  .side h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--faint); }
+  .changes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .changes li { padding: 8px 10px; border-radius: 9px; background: var(--line-soft); border-left: 3px solid var(--faint); font-size: 13px; }
+  .changes li.loosen { background: var(--coral-soft); border-left-color: var(--coral); }
+  .changes li.tighten { background: var(--mint-soft); border-left-color: var(--mint); }
+  .empty { color: var(--faint); font-size: 13px; }
+  .warn { color: var(--gold); font-size: 13px; }
+  .err { color: var(--coral); font-size: 13px; white-space: pre-wrap; }
+  .savebar { display: flex; gap: 8px; align-items: center; }
+  .note { color: var(--faint); font-size: 12px; }
+  .banner { padding: 8px 12px; border-radius: 10px; background: var(--gold-soft); color: var(--gold); margin-bottom: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .modal-back { position: fixed; inset: 0; background: rgba(5, 5, 10, 0.6); display: none; align-items: center; justify-content: center; z-index: 10; }
+  .modal-back.open { display: flex; }
+  .modal { width: min(820px, 92vw); max-height: 86vh; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; box-shadow: var(--shadow); }
+  .modal h2 { margin: 0 0 12px; font-size: 18px; }
+  .tpl { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+  .tpl button { text-align: left; }
+  .tpl .card { cursor: pointer; padding: 12px; }
+  .palette { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+  .palette button { text-align: left; }
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--card-flat); border: 1px solid var(--line); padding: 8px 14px; border-radius: 10px; display: none; box-shadow: var(--shadow); }
+  .toast.show { display: block; }
+  .muted { color: var(--muted); }
+  @media (max-width: 1100px) { .app { grid-template-columns: 240px minmax(0, 1fr); } .side { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line-soft); } }
+</style>
+</head>
+<body>
+<nav class="topnav" aria-label="Sections">
+  <span class="brand">Launch<span>pad</span></span>
+  <a href="/">Runs</a> <a href="/insights">Insights</a> <a href="/workflows" aria-current="page">Workflows</a>
+</nav>
+<div class="app">
+  <aside class="rail" aria-label="Workflows">
+    <input class="search" id="search" type="search" placeholder="Search name or sentence" aria-label="Search workflows">
+    <div class="rail-actions">
+      <button class="btn small" id="newBtn" aria-label="New workflow from a template">New</button>
+      <button class="btn small" id="importBtn" aria-label="Import a skill as a workflow">Import</button>
+    </div>
+    <div id="groups"></div>
+  </aside>
+
+  <main class="main" id="main" aria-label="Workflow">
+    <p class="empty" id="welcome">Choose a workflow on the left, or start a New one from a template.</p>
+    <div id="editor" hidden>
+      <div id="proposedBanner"></div>
+      <div class="head">
+        <div>
+          <h1 id="title"></h1>
+          <div class="meta" id="meta"></div>
+        </div>
+        <div class="seg" role="group" aria-label="Level of detail" id="levels">
+          <button data-level="sentence" aria-pressed="false">Sentence<kbd>1</kbd></button>
+          <button data-level="steps" aria-pressed="true">Steps<kbd>2</kbd></button>
+          <button data-level="details" aria-pressed="false">Details<kbd>3</kbd></button>
+          <button data-level="source" aria-pressed="false">Source<kbd>4</kbd></button>
+        </div>
+      </div>
+      <div class="principle" id="principle"></div>
+      <div id="view"></div>
+    </div>
+  </main>
+
+  <aside class="side" aria-label="What this edit changes">
+    <h2>What this edit changes</h2>
+    <ul class="changes" id="changes"><li class="empty" style="background:none;border:0;padding:0">Nothing yet. Every edit is described here before you save it.</li></ul>
+    <div id="lint"></div>
+    <div class="savebar">
+      <button class="btn primary" id="saveBtn" disabled aria-label="Save the workflow">Save</button>
+      <button class="btn ghost small" id="undoBtn" aria-label="Undo (Ctrl+Z)">Undo</button>
+      <button class="btn ghost small" id="redoBtn" aria-label="Redo (Ctrl+Shift+Z)">Redo</button>
+    </div>
+    <p class="note" id="draftNote">Nothing is written until you press Save. Drafts are kept in this browser.</p>
+  </aside>
+</div>
+
+<div class="modal-back" id="newModal" role="dialog" aria-modal="true" aria-label="New workflow">
+  <div class="modal">
+    <h2>Start from a template</h2>
+    <p class="muted">Each template is a working workflow. Choose one, name your copy, then edit it.</p>
+    <div class="tpl" id="templates"></div>
+    <p><button class="btn ghost" data-close>Close</button></p>
+  </div>
+</div>
+
+<div class="modal-back" id="importModal" role="dialog" aria-modal="true" aria-label="Import a skill">
+  <div class="modal">
+    <h2>Import a skill</h2>
+    <p class="muted">Paste a SKILL.md, CLAUDE.md, AGENTS.md or rules file. Launchpad turns what can be checked into stages and keeps the rest as advice. Nothing is saved until you review it and press Save.</p>
+    <div class="field" style="margin-left:0"><label for="importSource">Where it comes from</label><input type="text" id="importSource" placeholder="e.g. SKILL.md or https://github.com/owner/repo"></div>
+    <div class="field" style="margin-left:0"><label for="importText">Skill text</label><textarea id="importText" rows="12"></textarea></div>
+    <p class="err" id="importErr"></p>
+    <p><button class="btn" id="importGo">Import</button> <button class="btn ghost" data-close>Close</button></p>
+  </div>
+</div>
+
+<div class="modal-back" id="paletteModal" role="dialog" aria-modal="true" aria-label="Insert a stage">
+  <div class="modal">
+    <h2>Insert a stage</h2>
+    <div class="palette" id="palette"></div>
+    <p><button class="btn ghost" data-close>Close</button></p>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+// Every word about a workflow comes from the operations (workflows.describe, workflows.diff,
+// workflows.lint), so the studio, the CLI and agents say the same thing.
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+
+function token() {
+  try {
+    const q = new URLSearchParams(location.search).get("token");
+    if (q) { localStorage.setItem("lp-token", q); return q; }
+    return localStorage.getItem("lp-token");
+  } catch (e) { return null; }
+}
+async function op(name, input) {
+  const headers = { "Content-Type": "application/json" };
+  const t = token();
+  if (t) headers["Authorization"] = "Bearer " + t;
+  const res = await fetch("/v1/ops/" + name, { method: "POST", headers, body: JSON.stringify(input || {}) });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((body.error && body.error.message) || ("HTTP " + res.status));
+  return body.result !== undefined ? body.result : body;
+}
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), 2600);
+}
+
+// Plain labels: chosen, never typed.
+const SCOPES = [["tests", "Only tests may change"], ["code", "Code only, tests untouched"], ["any", "Any file may change"]];
+const CHECKS = [["tests_fail", "New tests must fail"], ["tests_pass", "All tests must pass"], ["command", "Run a command"], ["approval", "Human approval"], ["none", "No check"]];
+const HARNESS = [["light", "Light: one attempt"], ["standard", "Standard"], ["strict", "Strict: everything verified"]];
+const PALETTE = [
+  { label: "Failing tests", hint: "Write tests that fail before the change", st: { id: "red", instruction: "Write failing tests that capture the requested behaviour. Do not change production code.", scope: "tests", check: "tests_fail" } },
+  { label: "Make tests pass", hint: "Smallest change that makes the tests pass", st: { id: "green", instruction: "Make the failing tests pass with the smallest change. Do not edit the tests.", scope: "code", check: "tests_pass" } },
+  { label: "Refactor, tests green", hint: "Improve structure without changing behaviour", st: { id: "refactor", instruction: "Refactor for clarity without changing behaviour; keep every test green.", scope: "code", check: "tests_pass" } },
+  { label: "Human approval", hint: "A person approves before work continues", st: { id: "review", instruction: "A person reviews the work so far and approves it.", scope: "any", check: "approval", role: "reviewer" } },
+  { label: "Run a command", hint: "A lint, format or custom check must succeed", st: { id: "lint", instruction: "Fix whatever the command reports.", scope: "any", check: "command", command: "cargo clippy" } },
+  { label: "Spec document", hint: "Write the spec before any code", st: { id: "spec", instruction: "Write a short spec document (docs/spec.md) stating behaviour, edge cases and acceptance criteria.", scope: "any", check: "none" } },
+];
+
+const state = {
+  list: [],          // {name, origin, title, sentence, group, toml?}
+  current: null,     // {name, origin, saved: toml|null, isNew}
+  model: null,       // editable workflow
+  text: "",          // current TOML
+  level: "steps",
+  undo: [], redo: [],
+  changes: [], lint: null,
+  dismissed: new Set(),
+};
+try { (JSON.parse(localStorage.getItem("lp-dismissed") || "[]")).forEach((n) => state.dismissed.add(n)); } catch (e) { /* storage may be unavailable */ }
+
+// ---------- TOML ----------
+function q(s) { return JSON.stringify(String(s)); }
+function toToml(m) {
+  const out = ["schema = 1", "name = " + q(m.name), "title = " + q(m.title), "version = " + q(m.version), "principle = " + q(m.principle)];
+  if (m.source) out.push("source = " + q(m.source));
+  out.push("harness = " + q(m.harness));
+  for (const st of m.stages) {
+    out.push("", "[[stages]]", "id = " + q(st.id), "instruction = " + q(st.instruction), "scope = " + q(st.scope), "check = " + q(st.check));
+    if (st.check === "command" && st.command) out.push("command = " + q(st.command));
+    if (st.role) out.push("role = " + q(st.role));
+    if (st.models && st.models.length) out.push("models = [" + st.models.map(q).join(", ") + "]");
+    if (st.max_attempts) out.push("max_attempts = " + Number(st.max_attempts));
+    if (st.max_changed_lines) out.push("max_changed_lines = " + Number(st.max_changed_lines));
+    if (st.max_changed_files) out.push("max_changed_files = " + Number(st.max_changed_files));
+  }
+  return out.join("\n") + "\n";
+}
+function modelFrom(d) {
+  return {
+    name: d.name, title: d.title, version: d.version, principle: d.principle, harness: d.harness,
+    stages: d.steps.map((s) => Object.assign({ id: s.id, instruction: s.instruction }, s.raw, { models: s.raw.models || [] })),
+  };
+}
+
+// ---------- the rail ----------
+function groupOf(origin) {
+  return origin === "repo" ? "Yours" : (origin === "team" || origin === "org") ? "Library" : origin === "proposed" ? "Proposed" : "Built-in";
+}
+async function loadList() {
+  const [all, prop] = await Promise.all([op("workflows.list", {}), op("workflows.proposed", {}).catch(() => ({ workflows: [] }))]);
+  const items = all.workflows.map((w) => ({ name: w.name, origin: w.origin, title: w.title, group: groupOf(w.origin), sentence: "" }));
+  await Promise.all(items.map(async (it) => {
+    try { it.sentence = (await op("workflows.describe", { name: it.name, level: "sentence" })).sentence; } catch (e) { it.sentence = it.title; }
+  }));
+  const proposed = prop.workflows.filter((p) => !state.dismissed.has(p.name)).map((p) => ({ name: p.name, origin: "proposed", group: "Proposed", sentence: p.sentence || p.error || "", toml: p.toml, title: p.title || p.name }));
+  state.list = proposed.concat(items);
+  renderRail();
+}
+function renderRail() {
+  const term = $("search").value.trim().toLowerCase();
+  const groups = ["Proposed", "Yours", "Library", "Built-in"];
+  let html = "";
+  for (const g of groups) {
+    const rows = state.list.filter((it) => it.group === g && (!term || (it.name + " " + it.sentence).toLowerCase().includes(term)));
+    if (!rows.length) continue;
+    html += '<section class="group" aria-label="' + g + '"><h3>' + g + "</h3>";
+    for (const it of rows) {
+      const cur = state.current && state.current.name === it.name && state.current.origin === it.origin;
+      html += '<button class="item" data-name="' + esc(it.name) + '" data-origin="' + esc(it.origin) + '" aria-current="' + (cur ? "true" : "false") + '" aria-label="Open ' + esc(it.name) + '">' +
+        '<span class="nm">' + (g === "Proposed" ? '<span class="dot" aria-hidden="true"></span>' : "") + esc(it.name) + "</span>" +
+        '<span class="sn">' + esc(it.sentence) + "</span></button>";
+    }
+    html += "</section>";
+  }
+  $("groups").innerHTML = html || '<p class="empty">No workflow matches.</p>';
+}
+$("groups").addEventListener("click", (e) => {
+  const b = e.target.closest(".item");
+  if (b) open(b.dataset.name, b.dataset.origin);
+});
+$("search").addEventListener("input", renderRail);
+
+// ---------- opening and drafts ----------
+function draftKey() { return "lp-draft:" + (state.current ? state.current.origin + ":" + state.current.name : ""); }
+function saveDraft() {
+  try {
+    if (!state.current) return;
+    if (state.current.saved !== null && state.text === state.current.saved) localStorage.removeItem(draftKey());
+    else localStorage.setItem(draftKey(), state.text);
+  } catch (e) { /* drafts are a convenience; storage may be unavailable */ }
+}
+function readDraft() { try { return localStorage.getItem(draftKey()); } catch (e) { return null; } }
+
+async function open(name, origin) {
+  const it = state.list.find((x) => x.name === name && x.origin === origin);
+  let text;
+  if (origin === "proposed") text = it.toml;
+  else text = (await op("workflows.describe", { name, level: "source" })).text;
+  state.current = { name, origin, saved: origin === "proposed" ? null : text, base: origin === "proposed" ? (it && it.toml) : text, isNew: origin === "proposed" };
+  state.undo = []; state.redo = [];
+  const draft = readDraft();
+  await setText(draft && draft !== text ? draft : text, false);
+  if (draft && draft !== text) toast("Restored your unsaved draft of " + name + ".");
+  $("welcome").hidden = true; $("editor").hidden = false;
+  renderRail();
+}
+
+async function setText(text, record) {
+  if (record !== false && state.text && text !== state.text) { state.undo.push(state.text); state.redo = []; }
+  state.text = text;
+  const lint = await op("workflows.lint", { text });
+  state.lint = lint;
+  if (lint.ok) {
+    const d = await op("workflows.describe", { text, level: "details" });
+    state.model = modelFrom(d);
+    state.describe = d;
+  }
+  saveDraft();
+  render();
+  refreshChanges();
+}
+function edit(mutator) {
+  const m = JSON.parse(JSON.stringify(state.model));
+  mutator(m);
+  state.model = m;
+  setText(toToml(m));
+}
+
+// ---------- consequences ----------
+function classify(c) {
+  if (/less is checked|is removed|any file may change|no automatic check|no size budget \(was/.test(c)) return "loosen";
+  const m = c.match(/at most (\d+) lines.*\(was: at most (\d+) lines/);
+  if (m) return Number(m[1]) > Number(m[2]) ? "loosen" : "tighten";
+  if (/^New stage|strictly verified|must fail|must approve|was: no size budget/.test(c)) return "tighten";
+  return "";
+}
+let changesTimer = null;
+function refreshChanges() {
+  clearTimeout(changesTimer);
+  changesTimer = setTimeout(async () => {
+    const cur = state.current;
+    let changes = [];
+    if (cur && state.lint && state.lint.ok) {
+      const before = cur.saved !== null ? cur.saved : (cur.base || null);
+      try {
+        if (before) changes = (await op("workflows.diff", { before, after: state.text })).changes;
+        if (cur.saved === null && !changes.length) changes = ["New workflow " + state.model.name + ": " + (state.describe ? state.describe.sentence : "")];
+      } catch (e) { changes = []; }
+    }
+    state.changes = changes;
+    renderSide();
+  }, 120);
+}
+function renderSide() {
+  const ul = $("changes");
+  if (!state.changes.length) {
+    ul.innerHTML = '<li class="empty" style="background:none;border:0;padding:0">No change from the saved version.</li>';
+  } else {
+    ul.innerHTML = state.changes.map((c) => '<li class="' + classify(c) + '">' + esc(c) + "</li>").join("");
+  }
+  const l = state.lint;
+  let lh = "";
+  if (l && !l.ok) lh += '<p class="err">' + esc(l.error) + "</p>";
+  if (l && l.warnings && l.warnings.length) lh += l.warnings.map((w) => '<p class="warn">⚠ ' + esc(w) + "</p>").join("");
+  $("lint").innerHTML = lh;
+  const n = state.changes.length;
+  const dirty = state.current && (state.current.saved === null || state.text !== state.current.saved);
+  const btn = $("saveBtn");
+  btn.disabled = !(dirty && l && l.ok);
+  btn.textContent = btn.disabled ? "Save" : "Save · " + n + (n === 1 ? " change" : " changes");
+  $("undoBtn").disabled = !state.undo.length;
+  $("redoBtn").disabled = !state.redo.length;
+}
+
+// ---------- rendering the levels ----------
+function seg(name, options, value, label) {
+  return '<div class="seg" role="group" aria-label="' + esc(label) + '">' + options.map(([v, l]) =>
+    '<button type="button" data-seg="' + name + '" data-value="' + v + '" aria-pressed="' + (v === value ? "true" : "false") + '">' + esc(l) + "</button>").join("") + "</div>";
+}
+function chipsFor(step) {
+  return '<span class="chip scope">' + esc(step.scope) + '</span><span class="chip check">' + esc(step.check) + "</span>" +
+    (step.budget ? '<span class="chip budget">' + esc(step.budget) + "</span>" : "");
+}
+function render() {
+  const d = state.describe, m = state.model;
+  for (const b of document.querySelectorAll("#levels button")) b.setAttribute("aria-pressed", b.dataset.level === state.level ? "true" : "false");
+  if (!m || !d) { $("view").innerHTML = '<p class="err">' + esc(state.lint && state.lint.error) + "</p>" + (state.level === "source" ? srcView() : ""); return; }
+  $("title").textContent = m.title;
+  $("meta").textContent = m.name + " · v" + m.version + " · " + groupOf(state.current.origin);
+  $("principle").textContent = m.principle;
+  const prop = state.current.origin === "proposed";
+  $("proposedBanner").innerHTML = prop ? '<div class="banner"><span class="dot"></span> Proposed from your repository\'s history. <button class="btn small" id="acceptBtn">Accept</button><button class="btn small ghost" id="editBtn">Edit</button><button class="btn small ghost" id="discardBtn">Discard</button></div>' : "";
+  let html = "";
+  if (state.level === "sentence") {
+    html = '<p class="sentence-big">' + esc(d.sentence) + "</p>";
+  } else if (state.level === "source") {
+    html = srcView();
+  } else {
+    const detail = state.level === "details";
+    html += '<div class="bar"><span class="label">Verification</span>' + (detail ? seg("harness", HARNESS, m.harness, "Verification") : '<span class="chip">' + esc(m.harness) + "</span>") + "</div>";
+    html += '<div class="pipeline" id="pipeline">';
+    d.steps.forEach((step, i) => {
+      const st = m.stages[i];
+      if (detail) html += insertRow(i);
+      else if (i > 0) html += '<div class="connector" aria-hidden="true"></div>';
+      html += '<article class="card" draggable="' + (detail ? "true" : "false") + '" data-i="' + i + '" tabindex="0" aria-label="Stage ' + (i + 1) + " " + esc(step.id) + '">' +
+        '<div class="stage-top"><span class="num">' + (i + 1) + '</span><span class="sid">' + esc(step.id) + '</span><span class="chips">' + chipsFor(step) + "</span>" +
+        (detail ? '<span class="stage-tools"><button class="btn small ghost" data-act="up" aria-label="Move up (Alt+ArrowUp)">↑</button><button class="btn small ghost" data-act="down" aria-label="Move down (Alt+ArrowDown)">↓</button><button class="btn small ghost" data-act="del" aria-label="Remove stage">✕</button></span>' : "") +
+        "</div>";
+      if (!detail) {
+        html += '<div class="instr">' + esc(step.instruction) + "</div>";
+      } else {
+        html += '<div class="field"><label>Instruction</label><textarea data-f="instruction" aria-label="Instruction">' + esc(st.instruction) + "</textarea></div>" +
+          '<div class="field"><span class="fl">What may change</span>' + seg("scope", SCOPES, st.scope, "What may change") + "</div>" +
+          '<div class="field"><span class="fl">What must be true at the end</span>' + seg("check", CHECKS, st.check, "Check") + "</div>" +
+          (st.check === "command" ? '<div class="field"><label>Command</label><input type="text" data-f="command" value="' + esc(st.command || "") + '" aria-label="Command"></div>' : "") +
+          '<div class="field"><span class="fl">Size budget</span><span class="stepper"><input type="number" min="0" step="10" data-f="max_changed_lines" value="' + esc(st.max_changed_lines || "") + '" placeholder="none" aria-label="Most lines changed"> lines</span>' +
+          '<span class="stepper" style="margin-left:12px"><input type="number" min="0" data-f="max_changed_files" value="' + esc(st.max_changed_files || "") + '" placeholder="none" aria-label="Most files changed"> files</span>' +
+          '<span class="hint">Empty means no budget.</span></div>' +
+          '<details class="more"><summary>More</summary><div class="grid2">' +
+          '<div><label class="fl" style="font-size:12px;color:var(--faint)">Stage id</label><input type="text" data-f="id" value="' + esc(st.id) + '" aria-label="Stage id"></div>' +
+          '<div><label class="fl" style="font-size:12px;color:var(--faint)">Attempts</label><input type="number" min="1" data-f="max_attempts" value="' + esc(st.max_attempts || "") + '" placeholder="default" aria-label="Attempts"></div>' +
+          '<div><label class="fl" style="font-size:12px;color:var(--faint)">Approver role</label><input type="text" data-f="role" value="' + esc(st.role || "") + '" aria-label="Approver role"></div>' +
+          '<div><label class="fl" style="font-size:12px;color:var(--faint)">Models (comma separated)</label><input type="text" data-f="models" value="' + esc((st.models || []).join(", ")) + '" aria-label="Models"></div>' +
+          "</div></details>";
+      }
+      html += "</article>";
+    });
+    if (detail) html += insertRow(d.steps.length);
+    html += "</div>";
+  }
+  $("view").innerHTML = html;
+  renderSide();
+}
+function insertRow(i) {
+  return '<div class="insert"><button class="btn small" data-insert="' + i + '" aria-label="Insert a stage here">+ stage</button></div>';
+}
+function srcView() {
+  return '<textarea class="src" id="src" spellcheck="false" aria-label="Workflow source (TOML)">' + esc(state.text) + "</textarea>";
+}
+
+// ---------- interactions ----------
+$("levels").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-level]");
+  if (b) { state.level = b.dataset.level; render(); }
+});
+let srcTimer = null;
+$("view").addEventListener("input", (e) => {
+  if (e.target.id === "src") {
+    clearTimeout(srcTimer);
+    const v = e.target.value;
+    srcTimer = setTimeout(async () => {
+      if (state.text !== v) state.undo.push(state.text);
+      state.text = v;
+      state.lint = await op("workflows.lint", { text: v });
+      if (state.lint.ok) { const d = await op("workflows.describe", { text: v, level: "details" }); state.model = modelFrom(d); state.describe = d; }
+      saveDraft(); renderSide(); refreshChanges();
+    }, 140);
+  }
+});
+$("view").addEventListener("change", (e) => {
+  const f = e.target.dataset.f;
+  const card = e.target.closest(".card");
+  if (!f || !card) return;
+  const i = Number(card.dataset.i);
+  const v = e.target.value;
+  edit((m) => {
+    const st = m.stages[i];
+    if (f === "models") st.models = v.split(",").map((s) => s.trim()).filter(Boolean);
+    else if (["max_changed_lines", "max_changed_files", "max_attempts"].includes(f)) st[f] = v === "" ? null : Math.max(0, Number(v)) || null;
+    else st[f] = v === "" && f === "role" ? null : v;
+  });
+});
+$("view").addEventListener("click", (e) => {
+  const s = e.target.closest("button[data-seg]");
+  if (s) {
+    const card = s.closest(".card");
+    const key = s.dataset.seg, val = s.dataset.value;
+    if (key === "harness") edit((m) => { m.harness = val; });
+    else if (card) edit((m) => { m.stages[Number(card.dataset.i)][key] = val; });
+    return;
+  }
+  const a = e.target.closest("button[data-act]");
+  if (a) { const i = Number(a.closest(".card").dataset.i); act(a.dataset.act, i); return; }
+  const ins = e.target.closest("button[data-insert]");
+  if (ins) { openPalette(Number(ins.dataset.insert)); return; }
+  if (e.target.id === "acceptBtn") accept();
+  if (e.target.id === "editBtn") { state.level = "details"; render(); }
+  if (e.target.id === "discardBtn") discard();
+});
+function act(kind, i) {
+  edit((m) => {
+    const s = m.stages;
+    if (kind === "up" && i > 0) [s[i - 1], s[i]] = [s[i], s[i - 1]];
+    if (kind === "down" && i < s.length - 1) [s[i + 1], s[i]] = [s[i], s[i + 1]];
+    if (kind === "del" && s.length > 1) s.splice(i, 1);
+  });
+}
+// Drag to reorder (Details).
+let dragFrom = null;
+$("view").addEventListener("dragstart", (e) => { const c = e.target.closest(".card"); if (c) { dragFrom = Number(c.dataset.i); c.classList.add("dragging"); } });
+$("view").addEventListener("dragover", (e) => { const c = e.target.closest(".card"); if (c && dragFrom !== null) { e.preventDefault(); c.classList.add("over"); } });
+$("view").addEventListener("dragleave", (e) => { const c = e.target.closest(".card"); if (c) c.classList.remove("over"); });
+$("view").addEventListener("drop", (e) => {
+  const c = e.target.closest(".card");
+  if (!c || dragFrom === null) return;
+  e.preventDefault();
+  const to = Number(c.dataset.i), from = dragFrom; dragFrom = null;
+  if (to !== from) edit((m) => { const [st] = m.stages.splice(from, 1); m.stages.splice(to, 0, st); });
+});
+$("view").addEventListener("dragend", () => { dragFrom = null; render(); });
+
+// Stage palette.
+let insertAt = 0;
+function openPalette(i) {
+  insertAt = i;
+  $("palette").innerHTML = PALETTE.map((p, k) => '<button class="card" data-p="' + k + '"><strong>' + esc(p.label) + '</strong><br><span class="muted" style="font-size:12px">' + esc(p.hint) + "</span></button>").join("");
+  show("paletteModal");
+}
+$("palette").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-p]");
+  if (!b) return;
+  const tpl = JSON.parse(JSON.stringify(PALETTE[Number(b.dataset.p)].st));
+  edit((m) => {
+    let id = tpl.id, n = 2;
+    while (m.stages.some((s) => s.id === id)) id = tpl.id + "-" + n++;
+    tpl.id = id;
+    m.stages.splice(insertAt, 0, tpl);
+  });
+  hide("paletteModal");
+});
+
+// Undo / redo and keys.
+function undo() { if (!state.undo.length) return; state.redo.push(state.text); setText(state.undo.pop(), false); }
+function redo() { if (!state.redo.length) return; state.undo.push(state.text); setText(state.redo.pop(), false); }
+$("undoBtn").addEventListener("click", undo);
+$("redoBtn").addEventListener("click", redo);
+document.addEventListener("keydown", (e) => {
+  const typing = /^(INPUT|TEXTAREA)$/.test(e.target.tagName);
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !typing) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (!$("saveBtn").disabled) save(); return; }
+  if (e.key === "Escape") { document.querySelectorAll(".modal-back.open").forEach((m) => m.classList.remove("open")); return; }
+  if (typing) return;
+  if (["1", "2", "3", "4"].includes(e.key) && state.model) { state.level = ["sentence", "steps", "details", "source"][Number(e.key) - 1]; render(); return; }
+  const card = e.target.closest && e.target.closest(".card");
+  if (card && e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+    e.preventDefault();
+    act(e.key === "ArrowUp" ? "up" : "down", Number(card.dataset.i));
+    return;
+  }
+  if (card && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+    const cards = [...document.querySelectorAll(".card[data-i]")];
+    const k = cards.indexOf(card) + (e.key === "ArrowUp" ? -1 : 1);
+    if (cards[k]) { e.preventDefault(); cards[k].focus(); }
+  }
+});
+
+// Save, accept, discard.
+async function save() {
+  const cur = state.current;
+  try {
+    const force = cur.origin === "repo" || state.list.some((x) => x.origin === "repo" && x.name === state.model.name);
+    const r = await op("workflows.save", { text: state.text, force });
+    try { localStorage.removeItem(draftKey()); } catch (e) { /* ignore */ }
+    if (cur.origin === "proposed") dismiss(cur.name);
+    toast("Saved " + r.path + (r.changes.length ? " · " + r.changes.length + " changes" : ""));
+    await loadList();
+    await open(r.name, "repo");
+  } catch (err) { toast("Not saved: " + err.message); }
+}
+$("saveBtn").addEventListener("click", save);
+async function accept() {
+  try {
+    const r = await op("workflows.accept", { name: state.current.name });
+    toast("Accepted " + r.path);
+    await loadList();
+    await open(r.name, "repo");
+  } catch (err) { toast("Not accepted: " + err.message); }
+}
+function dismiss(name) {
+  state.dismissed.add(name);
+  try { localStorage.setItem("lp-dismissed", JSON.stringify([...state.dismissed])); } catch (e) { /* ignore */ }
+}
+function discard() {
+  dismiss(state.current.name);
+  state.current = null; state.model = null;
+  $("editor").hidden = true; $("welcome").hidden = false;
+  loadList();
+  toast("Discarded from this list; the file stays in .launchpad/proposed/workflows.");
+}
+
+// New from a template.
+function show(id) { $(id).classList.add("open"); }
+function hide(id) { $(id).classList.remove("open"); }
+document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => b.closest(".modal-back").classList.remove("open")));
+$("newBtn").addEventListener("click", () => {
+  const tpls = state.list.filter((x) => x.group === "Built-in");
+  $("templates").innerHTML = tpls.map((t) => '<button class="card" data-t="' + esc(t.name) + '"><strong>' + esc(t.name) + '</strong><br><span class="muted" style="font-size:12px">' + esc(t.sentence) + "</span></button>").join("");
+  show("newModal");
+});
+$("templates").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-t]");
+  if (!b) return;
+  const from = b.dataset.t;
+  const name = (prompt("Name your workflow (lowercase letters, digits and -)", "my-" + from) || "").trim();
+  if (!name) return;
+  hide("newModal");
+  const d = await op("workflows.describe", { name: from, level: "details" });
+  const m = modelFrom(d);
+  m.name = name; m.version = "0.1.0"; m.title = m.title + " (copy)";
+  state.current = { name, origin: "draft", saved: null, base: from, isNew: true };
+  state.undo = []; state.redo = []; state.text = "";
+  state.level = "details";
+  await setText(toToml(m), false);
+  $("welcome").hidden = true; $("editor").hidden = false;
+});
+
+// Import a skill: the result opens as a proposed draft, never saved silently.
+$("importBtn").addEventListener("click", () => { $("importErr").textContent = ""; show("importModal"); });
+$("importGo").addEventListener("click", async () => {
+  const text = $("importText").value;
+  if (!text.trim()) { $("importErr").textContent = "Paste the skill text first."; return; }
+  $("importGo").disabled = true; $("importGo").textContent = "Reading the skill…";
+  try {
+    const r = await op("workflows.import", { text, source: $("importSource").value || "pasted" });
+    hide("importModal");
+    state.list = [{ name: r.name, origin: "proposed", group: "Proposed", sentence: r.sentence, toml: r.toml, title: r.name }].concat(state.list.filter((x) => !(x.origin === "proposed" && x.name === r.name)));
+    await open(r.name, "proposed");
+    toast("Imported. Enforced: " + (r.enforced || []).length + " · advice only: " + (r.advisory || []).length);
+  } catch (err) {
+    $("importErr").textContent = err.message;
+  } finally {
+    $("importGo").disabled = false; $("importGo").textContent = "Import";
+  }
+});
+
+loadList().catch((err) => { $("groups").innerHTML = '<p class="err">' + esc(err.message) + "</p>"; });
+</script>
+</body>
+</html>
