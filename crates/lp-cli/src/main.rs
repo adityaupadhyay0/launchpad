@@ -1929,9 +1929,26 @@ fn run_merge(repo: &std::path::Path, id: &str) -> Result<ExitCode, String> {
 
     let title = val["title"].as_str().unwrap_or(id);
     let merge_msg = format!("Merge lp/{id}: {title}");
-    let merge_out = std::process::Command::new("git")
+    // The merge is the person's: it uses their git identity. Only a repository with none
+    // configured (a fresh CI machine) falls back to Launchpad's.
+    let has_identity = std::process::Command::new("git")
         .arg("-C")
         .arg(repo)
+        .args(["config", "user.email"])
+        .output()
+        .map(|o| o.status.success() && !o.stdout.trim_ascii().is_empty())
+        .unwrap_or(false);
+    let mut merge_cmd = std::process::Command::new("git");
+    merge_cmd.arg("-C").arg(repo);
+    if !has_identity {
+        merge_cmd.args([
+            "-c",
+            "user.name=Launchpad",
+            "-c",
+            "user.email=launchpad@localhost",
+        ]);
+    }
+    let merge_out = merge_cmd
         .args(["merge", "--no-ff", &format!("lp/{id}"), "-m", &merge_msg])
         .output()
         .map_err(|e| format!("failed to run git merge: {e}"))?;
