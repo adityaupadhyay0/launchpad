@@ -26,6 +26,12 @@ fn git(dir: &Path, args: &[&str], date: &str) {
             "commit.gpgsign=false",
             "-c",
             "core.autocrlf=false",
+            // No background maintenance: it writes into .git after the
+            // fixture is built and races the "nothing is written" check.
+            "-c",
+            "maintenance.auto=false",
+            "-c",
+            "gc.auto=0",
         ])
         .args(args)
         .env("GIT_AUTHOR_DATE", date)

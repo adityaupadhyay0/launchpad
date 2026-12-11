@@ -53,13 +53,34 @@ pub enum DeliverError {
 
 fn git_cmd(repo: &Path, args: &[&str]) -> Result<Output, DeliverError> {
     let mut cmd = Command::new("git");
-    cmd.arg("-C").arg(repo).args(args);
+    cmd.arg("-C").arg(repo);
+    // A release commit or tag needs an author. Use the person's own identity;
+    // fall back to Launchpad only on machines with none configured.
+    if matches!(args.first(), Some(&"commit") | Some(&"tag")) && !has_identity(repo) {
+        cmd.args([
+            "-c",
+            "user.name=Launchpad",
+            "-c",
+            "user.email=launchpad@localhost",
+        ]);
+    }
+    cmd.args(args);
     if let Some(parent) = repo.parent()
         && !parent.as_os_str().is_empty()
     {
         cmd.env("GIT_CEILING_DIRECTORIES", parent);
     }
     cmd.output().map_err(|e| DeliverError::Io(e.to_string()))
+}
+
+fn has_identity(repo: &Path) -> bool {
+    Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(["config", "user.email"])
+        .output()
+        .map(|o| o.status.success() && !o.stdout.trim_ascii().is_empty())
+        .unwrap_or(false)
 }
 
 fn git_ok(repo: &Path, args: &[&str]) -> Result<String, DeliverError> {
