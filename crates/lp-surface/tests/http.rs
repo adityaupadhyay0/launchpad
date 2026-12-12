@@ -151,234 +151,157 @@ fn http_events_are_server_sent_events() {
     h.join().unwrap();
 }
 
-#[test]
-fn the_view_page_is_served_at_the_root() {
+fn git_repo_with_two_teams() -> tempfile::TempDir {
     let d = tempfile::tempdir().unwrap();
-    let surface = Arc::new(Surface::new(d.path(), false));
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap().to_string();
-    let h = std::thread::spawn(move || serve_http(surface, listener, None, Some(1)).unwrap());
-    let mut s = TcpStream::connect(&addr).unwrap();
-    write!(
-        s,
-        "GET / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n"
-    )
-    .unwrap();
-    let mut resp = String::new();
-    s.read_to_string(&mut resp).unwrap();
-    h.join().unwrap();
-    let (head, body) = resp.split_once("\r\n\r\n").unwrap();
-    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
-    assert!(
-        head.to_ascii_lowercase()
-            .contains("content-type: text/html"),
-        "{head}"
-    );
-    assert!(body.contains("<title>Launchpad</title>"));
-    for id in ["id=\"runs\"", "id=\"run\"", "id=\"proof\""] {
-        assert!(body.contains(id), "missing {id}");
-    }
-    assert!(
-        !body.contains("https://"),
-        "the page loads nothing from the internet"
-    );
-}
-
-/// GET a page; returns (head, body).
-fn page(addr: &str, path: &str) -> (String, String) {
-    let mut s = TcpStream::connect(addr).unwrap();
-    write!(
-        s,
-        "GET {path} HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n"
-    )
-    .unwrap();
-    let mut resp = String::new();
-    s.read_to_string(&mut resp).unwrap();
-    let (head, body) = resp.split_once("\r\n\r\n").unwrap();
-    (head.to_string(), body.to_string())
-}
-
-fn studio() -> String {
-    let (a, h, _d) = start(false, None, 1);
-    let (head, body) = page(&a, "/workflows");
-    h.join().unwrap();
-    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
-    assert!(
-        head.to_ascii_lowercase()
-            .contains("content-type: text/html"),
-        "{head}"
-    );
-    body
-}
-
-fn has_all(body: &str, needles: &[&str]) {
-    for n in needles {
-        assert!(body.contains(n), "the studio page is missing {n:?}");
-    }
-}
-
-#[test]
-fn the_studio_is_served_like_the_view_and_linked_from_it() {
-    // The shell loads without the token (its data calls need it); only GET is served.
-    let (a, h, _d) = start(false, Some("s3cret"), 3);
-    let (head, _) = page(&a, "/workflows");
-    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
-    let (st, v) = send(&a, "POST", "/workflows", Some("s3cret"), "{}");
-    assert_eq!(
-        (st, v["error"]["kind"].as_str()),
-        (405, Some("method_not_allowed"))
-    );
-    let (_, view) = page(&a, "/");
-    assert!(view.contains("href=\"/workflows\""));
-    h.join().unwrap();
-}
-
-#[test]
-fn the_studio_makes_no_external_requests() {
-    let body = studio().to_ascii_lowercase();
-    for bad in [
-        "src=\"http",
-        "src='http",
-        "src=\"//",
-        "href=\"http",
-        "href='http",
-        "<link",
-        "@import",
-        "url(http",
-        "url(\"http",
-        "fetch(\"http",
-        "fetch('http",
-        "fetch(`http",
-    ] {
-        assert!(
-            !body.contains(bad),
-            "the page loads from elsewhere: {bad:?}"
-        );
-    }
-}
-
-#[test]
-fn the_studio_shares_the_visual_language() {
-    let body = studio();
-    let lower = body.to_ascii_lowercase();
-    has_all(
-        &lower,
-        &[
-            "<!doctype html>",
-            "lang=\"en\"",
-            "name=\"viewport\"",
-            "#0b0b10",
-            "#b9a6ff",
-            "#e8c468",
-            "mint",
-            "coral",
-            "prefers-color-scheme: light",
-            "prefers-reduced-motion",
-        ],
-    );
-    // Motion stays under 150 ms.
-    let style = lower
-        .split_once("<style>")
-        .and_then(|(_, s)| s.split_once("</style>"))
-        .unwrap()
-        .0;
-    let mut rest = style;
-    while let Some(i) = rest.find("ms") {
-        let before = &rest[..i];
-        let digits: String = before
-            .chars()
-            .rev()
-            .take_while(char::is_ascii_digit)
-            .collect();
-        if !digits.is_empty() {
-            let n: u32 = digits.chars().rev().collect::<String>().parse().unwrap();
-            assert!(n < 150, "motion of {n}ms");
+    let r = d.path();
+    let run = |who: &str, when: i64, args: &[&str]| {
+        let date = format!("@{when} +0000");
+        let ok = std::process::Command::new("git")
+            .arg("-C")
+            .arg(r)
+            .args([
+                "-c",
+                &format!("user.name={who}"),
+                "-c",
+                &format!("user.email={who}@example.com"),
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .env("GIT_AUTHOR_DATE", &date)
+            .env("GIT_COMMITTER_DATE", &date)
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok);
+    };
+    run("x", 1_700_000_000, &["init", "-q", "-b", "main"]);
+    let mut t = 1_700_000_000_i64;
+    for n in 0..30 {
+        for (who, file) in [
+            (["ana", "ben", "cy"][n % 3], "packages/api/src/h.ts"),
+            (["dee", "eli", "fay"][n % 3], "packages/ui/src/view.tsx"),
+        ] {
+            t += 3600;
+            let p = r.join(file);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            let old = std::fs::read_to_string(&p).unwrap_or_default();
+            std::fs::write(&p, format!("{old}{n}\n")).unwrap();
+            run(who, t, &["add", "-A"]);
+            run(
+                who,
+                t,
+                &["commit", "-q", "-m", &format!("feat: {file} {n}")],
+            );
         }
-        rest = &rest[i + 2..];
     }
+    d
 }
 
 #[test]
-fn the_studio_shows_the_overview_first_and_zooms() {
-    let body = studio();
-    has_all(
-        &body,
-        &[
-            // The rail.
-            "Proposed",
-            "Yours",
-            "Library",
-            "Built-in",
-            "type=\"search\"",
-            // Four levels.
-            "Sentence",
-            "Steps",
-            "Details",
-            "Source",
-            // Rare fields sit behind More.
-            "More",
-            "aria-label",
-        ],
+fn the_organisation_model_is_an_operation() {
+    let d = git_repo_with_two_teams();
+    let s = Surface::new(d.path(), false);
+    let v = s
+        .call("org.model", &serde_json::json!({ "days": 3650 }))
+        .unwrap();
+    assert_eq!(v["org"]["teams"].as_array().unwrap().len(), 2, "{v}");
+    assert!(v["org"]["sentence"].as_str().unwrap().contains("team"));
+    assert_eq!(v["plan"].as_array().unwrap().len(), 6);
+    assert!(v["findings"].is_array());
+    // Declared ownership replaces the inference.
+    std::fs::create_dir_all(d.path().join(".launchpad")).unwrap();
+    std::fs::write(
+        d.path().join(".launchpad/people.toml"),
+        "[[team]]\nname = \"web\"\nowns = [\"packages/ui\"]\n\n[[team]]\nname = \"backend\"\nowns = [\"packages/api\"]\n",
+    )
+    .unwrap();
+    let v = s
+        .call("org.model", &serde_json::json!({ "days": 3650 }))
+        .unwrap();
+    assert_eq!(v["org"]["declared"], true, "{v}");
+    let names: Vec<&str> = v["org"]["teams"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert!(
+        names.contains(&"web") && names.contains(&"backend"),
+        "{names:?}"
     );
+    // insights.run sees the same declared structure.
+    let i = s
+        .call("insights.run", &serde_json::json!({ "days": 3650 }))
+        .unwrap();
+    assert_eq!(i["insights"]["org"]["declared"], true);
 }
 
 #[test]
-fn the_studio_prefers_recognition_over_recall() {
-    let body = studio();
-    has_all(&body, &["Only tests may change", "draggable", "altKey"]);
-    has_all(&body, &["ArrowUp", "ArrowDown"]);
-    let lower = body.to_lowercase();
-    has_all(
-        &lower,
-        &[
-            "failing tests",
-            "make tests pass",
-            "refactor",
-            "human approval",
-            "run a command",
-            "spec document",
-        ],
-    );
+fn the_house_style_is_an_operation() {
+    let d = tempfile::tempdir().unwrap();
+    for i in 0..14 {
+        let p = d.path().join(format!("src/m{i}.rs"));
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(
+            p,
+            format!("/// Item {i}.\npub fn item_{i}() -> u8 {{ {i} }}\n"),
+        )
+        .unwrap();
+    }
+    let s = Surface::new(d.path(), false);
+    let v = s.call("style.learn", &serde_json::json!({})).unwrap();
+    assert_eq!(v["files_scanned"], 14, "{v}");
+    let docs = v["conventions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "rust.public-docs")
+        .unwrap();
+    assert_eq!(docs["way"], "documented");
+    assert_eq!(docs["strength"], "strong");
 }
 
 #[test]
-fn the_studio_states_consequences_and_keeps_drafts_safe() {
-    let body = studio();
-    has_all(
-        &body,
-        &[
-            "What this edit changes",
-            "Save",
-            "disabled",
-            "localStorage",
-            "try",
-            "catch",
-            "ctrlKey",
-            "shiftKey",
-            // The words come from the operations, not from the page.
-            "workflows.describe",
-            "workflows.diff",
-            "workflows.lint",
-            "workflows.save",
-        ],
-    );
-}
-
-#[test]
-fn the_studio_offers_templates_import_and_proposals() {
-    let body = studio();
-    has_all(
-        &body,
-        &[
-            "New",
-            "Import",
-            "Accept",
-            "Edit",
-            "Discard",
-            "workflows.list",
-            "workflows.import",
-            "workflows.proposed",
-            "workflows.accept",
-        ],
+fn the_house_style_check_is_an_operation() {
+    let d = tempfile::tempdir().unwrap();
+    let r = d.path();
+    let git = |args: &[&str]| {
+        assert!(
+            std::process::Command::new("git")
+                .arg("-C")
+                .arg(r)
+                .args(["-c", "user.email=t@t", "-c", "user.name=t"])
+                .args(args)
+                .status()
+                .unwrap()
+                .success()
+        );
+    };
+    git(&["init", "-q"]);
+    for i in 0..14 {
+        let p = r.join(format!("src/m{i}.rs"));
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(
+            p,
+            format!("/// Item {i}.\npub fn item_{i}() -> u8 {{ {i} }}\n"),
+        )
+        .unwrap();
+    }
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "start"]);
+    let s = Surface::new(r, false);
+    // Nothing confirmed yet.
+    assert!(s.call("style.check", &serde_json::json!({})).is_err());
+    let style = lp_style::learn(r, &lp_style::Options::default()).unwrap();
+    let mut conv = lp_style::confirmed::propose(&style, None);
+    lp_style::confirmed::confirm_settled(&mut conv, &style);
+    conv.save(&lp_style::confirmed::confirmed_path(r)).unwrap();
+    std::fs::write(r.join("src/new.rs"), "pub fn bare() -> u8 { 1 }\n").unwrap();
+    let v = s.call("style.check", &serde_json::json!({})).unwrap();
+    assert_eq!(v["violations"][0]["file"], "src/new.rs", "{v}");
+    assert!(
+        s.call("style.check", &serde_json::json!({ "base": "--output=x" }))
+            .is_err()
     );
 }

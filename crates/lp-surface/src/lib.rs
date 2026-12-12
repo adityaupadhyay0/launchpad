@@ -289,24 +289,105 @@ impl Surface {
             }
             "runs.list" => runs::list_runs(&self.root),
             "insights.run" => {
-                let days = obj
-                    .get("days")
-                    .and_then(Value::as_u64)
-                    .map_or(180, |d| d.min(3650) as u32);
-                let names = obj.get("names").and_then(Value::as_bool).unwrap_or(false);
-                let opts = lp_insights::Options {
-                    days,
-                    names,
-                    ..lp_insights::Options::default()
-                };
-                let ins = lp_insights::analyze(std::slice::from_ref(&self.root), &opts)
-                    .map_err(|e| CallError::Failed(e.to_string()))?;
+                let ins = self.history(obj)?;
                 let markdown = lp_insights::insights_markdown(&ins);
-                let workflows: Vec<Value> = lp_insights::propose_workflows(&ins)
+                let proposed = lp_insights::propose_workflows(&ins);
+                let stems: Vec<String> = proposed.iter().map(|(f, _)| f.clone()).collect();
+                let findings = lp_insights::findings(&ins, &stems);
+                let workflows: Vec<Value> = proposed
                     .into_iter()
                     .map(|(file, toml)| json!({ "file": file, "toml": toml }))
                     .collect();
-                Ok(json!({ "insights": ins, "markdown": markdown, "workflows": workflows }))
+                Ok(json!({
+                    "insights": ins,
+                    "markdown": markdown,
+                    "workflows": workflows,
+                    "findings": findings,
+                }))
+            }
+            "style.check" => {
+                let conv = lp_style::confirmed::Conventions::load(&self.root)
+                    .map_err(|e| CallError::Failed(e.to_string()))?
+                    .ok_or_else(|| {
+                        CallError::Failed(
+                            "no confirmed conventions: run launchpad conventions --confirm-settled"
+                                .to_string(),
+                        )
+                    })?;
+                let all = obj
+                    .get("all_files")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let base = obj.get("base").and_then(Value::as_str).unwrap_or("HEAD");
+                if base.starts_with('-') {
+                    return Err(CallError::InvalidInput(format!(
+                        "base is not a revision: {base}"
+                    )));
+                }
+                let report = lp_style::check::check(&self.root, &conv, (!all).then_some(base))
+                    .map_err(|e| CallError::Failed(e.to_string()))?;
+                serde_json::to_value(report).map_err(|e| CallError::Failed(e.to_string()))
+            }
+            "orchestration.show" => {
+                let (o, written) = lp_orch::Orchestration::load_or_default(&self.root)
+                    .map_err(|e| CallError::Failed(e.to_string()))?;
+                let teams = lp_orch::declared_teams(&self.root);
+                let resolved = obj
+                    .get("path")
+                    .and_then(Value::as_str)
+                    .map(|p| o.resolve(p, &teams));
+                Ok(
+                    serde_json::json!({"orchestration": o, "written": written, "resolved": resolved}),
+                )
+            }
+            "decisions.verify" => {
+                let list = lp_orch::record::entries(&self.root)
+                    .map_err(|e| CallError::Failed(e.to_string()))?;
+                let verified = lp_orch::record::verify_entries(&list);
+                Ok(serde_json::json!({
+                    "decisions": list,
+                    "intact": verified.is_ok(),
+                    "error": verified.err().map(|e| e.to_string())
+                }))
+            }
+            "intents.check" => {
+                let intents = lp_orch::intent::list(&self.root)
+                    .map_err(|e| CallError::Failed(e.to_string()))?;
+                let issues = lp_orch::intent::check(&self.root)
+                    .map_err(|e| CallError::Failed(e.to_string()))?;
+                Ok(serde_json::json!({"intents": intents, "issues": issues}))
+            }
+            "team.measures" => {
+                let days = obj
+                    .get("days")
+                    .and_then(Value::as_u64)
+                    .map_or(90, |d| u32::try_from(d).unwrap_or(u32::MAX));
+                serde_json::to_value(lp_orch::measures::measure(&self.root, days, None))
+                    .map_err(|e| CallError::Failed(e.to_string()))
+            }
+            "style.learn" => {
+                let style = lp_style::learn(&self.root, &lp_style::Options::default())
+                    .map_err(|e| CallError::Failed(e.to_string()))?;
+                serde_json::to_value(style).map_err(|e| CallError::Failed(e.to_string()))
+            }
+            "org.model" => {
+                let ins = self.history(obj)?;
+                let goal = match obj.get("goal").and_then(Value::as_str) {
+                    Some(g) => lp_insights::Goal::parse(g).ok_or_else(|| {
+                        CallError::InvalidInput(format!(
+                            "goal must be solo, team or organisation: {g}"
+                        ))
+                    })?,
+                    None => lp_insights::Goal::from_mode(&ins.org.mode),
+                };
+                let plan =
+                    lp_insights::intelligence_plan(&ins, goal, &lp_insights::Prices::default());
+                let stems: Vec<String> = lp_insights::propose_workflows(&ins)
+                    .into_iter()
+                    .map(|(f, _)| f)
+                    .collect();
+                let findings = lp_insights::findings(&ins, &stems);
+                Ok(json!({ "org": ins.org, "plan": plan, "findings": findings }))
             }
             "runs.show" | "work.status" => {
                 let id = obj
@@ -317,6 +398,47 @@ impl Surface {
             }
             _ => Err(CallError::NotImplemented(op.to_string())),
         }
+    }
+
+    /// The repository's history through the shared engine: declared teams from people.toml,
+    /// and, unless `days` is given, a window widened (180, 365, 730 days) until there are at
+    /// least 400 changes by people.
+    fn history(
+        &self,
+        obj: &serde_json::Map<String, Value>,
+    ) -> Result<lp_insights::Insights, CallError> {
+        let names = obj.get("names").and_then(Value::as_bool).unwrap_or(false);
+        let asked = obj
+            .get("days")
+            .and_then(Value::as_u64)
+            .map(|d| d.clamp(1, 3650) as u32);
+        let declared: Vec<(String, Vec<String>)> = lp_org::people::People::load(&self.root)
+            .map(|p| {
+                p.teams
+                    .into_iter()
+                    .filter(|t| !t.owns.is_empty())
+                    .map(|t| (t.name, t.owns))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let windows: Vec<u32> = asked.map_or_else(|| vec![180, 365, 730], |d| vec![d]);
+        let mut last = None;
+        for (k, days) in windows.iter().enumerate() {
+            let opts = lp_insights::Options {
+                days: *days,
+                names,
+                declared_teams: declared.clone(),
+                ..lp_insights::Options::default()
+            };
+            let got = lp_insights::analyze_cached(&self.root, &opts)
+                .map_err(|e| CallError::Failed(e.to_string()))?;
+            let enough = got.summary.human_commits >= 400 || k + 1 == windows.len();
+            last = Some(got);
+            if enough {
+                break;
+            }
+        }
+        last.ok_or_else(|| CallError::Failed("no history".into()))
     }
 
     fn resolve_path(&self, path: &str) -> Result<PathBuf, CallError> {

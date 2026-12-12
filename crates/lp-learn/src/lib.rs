@@ -482,8 +482,12 @@ impl std::fmt::Display for WorkClass {
 }
 
 /// Classify a work item or commit title into a [`WorkClass`].
+///
+/// Understands conventional commits (`fix(io): …`), component-scoped titles used by many large
+/// projects (`io: fix a panic`, `net/http: correct …`), and plain titles (`Fix a panic`).
 pub fn classify_title(title: &str) -> WorkClass {
-    if let Some((prefix, _)) = title.split_once(':') {
+    let mut body = title;
+    if let Some((prefix, rest)) = title.split_once(':') {
         let prefix = prefix.trim().trim_end_matches('!');
         let kind = prefix
             .split_once('(')
@@ -492,23 +496,35 @@ pub fn classify_title(title: &str) -> WorkClass {
             .trim()
             .to_ascii_lowercase();
         match kind.as_str() {
-            "feat" => return WorkClass::Feature,
-            "fix" => return WorkClass::Fix,
+            "feat" | "feature" => return WorkClass::Feature,
+            "fix" | "bugfix" | "hotfix" => return WorkClass::Fix,
             "refactor" | "perf" => return WorkClass::Refactor,
-            "test" => return WorkClass::Test,
-            "docs" => return WorkClass::Docs,
-            "chore" | "build" | "ci" | "style" => return WorkClass::Chore,
+            "test" | "tests" => return WorkClass::Test,
+            "docs" | "doc" => return WorkClass::Docs,
+            "chore" | "build" | "ci" | "style" | "deps" => return WorkClass::Chore,
             _ => {}
+        }
+        // A component scope (`io:`, `net/http:`, `rt, macros:`): classify what follows it.
+        let scope_like = !prefix.is_empty()
+            && prefix.len() <= 40
+            && prefix.split_whitespace().count() <= 3
+            && prefix
+                .chars()
+                .all(|c| c.is_alphanumeric() || "-_/.,* ".contains(c));
+        if scope_like {
+            body = rest.trim();
         }
     }
 
-    if let Some(first) = title.split_whitespace().next() {
+    if let Some(first) = body.split_whitespace().next() {
         let first_lower = first
             .trim_matches(|c: char| !c.is_alphanumeric())
             .to_ascii_lowercase();
         match first_lower.as_str() {
-            "fix" | "bug" | "repair" | "correct" | "resolve" => return WorkClass::Fix,
-            "refactor" | "move" | "rename" | "extract" | "clean" | "simplify" | "restructure" => {
+            "fix" | "fixes" | "fixed" | "fixing" | "bug" | "bugfix" | "repair" | "correct"
+            | "resolve" | "revert" | "prevent" | "avoid" | "handle" => return WorkClass::Fix,
+            "refactor" | "move" | "rename" | "extract" | "clean" | "cleanup" | "simplify"
+            | "restructure" | "tidy" | "reorganize" | "reorganise" => {
                 return WorkClass::Refactor;
             }
             "doc" | "docs" | "document" | "readme" => return WorkClass::Docs,
@@ -517,7 +533,7 @@ pub fn classify_title(title: &str) -> WorkClass {
         }
     }
 
-    if title
+    if body
         .split(|c: char| !c.is_alphanumeric())
         .any(|w| w.eq_ignore_ascii_case("test") || w.eq_ignore_ascii_case("tests"))
     {

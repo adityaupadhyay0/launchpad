@@ -5,7 +5,7 @@
 - **For power users:** throw in any skill, yours or anyone's, and get a workflow you can read in one sentence and edit visually. Run it on your repo, from your terminal or from Claude Code, Antigravity, OpenCode or Cursor. Every claim comes with proof.
 - **For teams and firms:** AI made each developer faster; Launchpad makes the *organisation* faster. Point it at your git history to see your real team structure, where time goes, what agents can take on, and what your most reliable people do differently. Turn each finding into a shared workflow every repository runs.
 
-Open source (Apache 2.0), written in Rust, model-agnostic. CLI, web studio, HTTP API, and MCP in both directions.
+Open source (Apache 2.0), written in Rust, model-agnostic. A terminal CLI and studio, an HTTP API, and MCP in both directions.
 
 > **v0.1.0 is a preview.** The workflow language is stable (schema 1, with a migration rule); the command line may still change before 1.0. Releases come from the `stable` branch; `main` is development.
 
@@ -30,7 +30,7 @@ Bring your own skills:
 ```sh
 launchpad workflows import ~/skills/code-review.md              # a file
 launchpad workflows import https://github.com/owner/skills      # someone else's skills
-launchpad studio                                               # read and edit them visually
+launchpad studio                                               # read and change them in the terminal
 ```
 
 Read any workflow at the level of detail you need:
@@ -84,7 +84,7 @@ Export any of them back to the tools you use: `launchpad workflows export tdd --
 ```sh
 launchpad insights --repo api --repo web --open     # the X-ray, from git alone; contributors anonymous by default
 launchpad insights --propose                        # every finding becomes an editable workflow
-launchpad studio                                    # review, edit, accept
+launchpad studio                                    # review in the terminal
 launchpad workflows accept --all
 launchpad share team-practice                       # into the organisation library, versioned
 launchpad adopt                                     # propose the same for any other repository

@@ -3,7 +3,7 @@
 use crate::Insights;
 use lp_workflow::{Harness, Workflow};
 
-fn slug(s: &str) -> String {
+pub(crate) fn slug(s: &str) -> String {
     let mut out = String::new();
     for ch in s.to_ascii_lowercase().chars() {
         if ch.is_ascii_alphanumeric() {
@@ -60,50 +60,123 @@ fn shape(
 }
 
 /// Workflows proposed from the insights: one per kind of work agents can take, one for the
-/// hotspots, one that spreads the most reliable contributors' practice, and one that builds a
-/// test safety net where agents cannot be checked yet. Returns (file name, TOML).
+/// hotspots, one that enforces the habits that go with fewer follow-up fixes here, and one that
+/// builds a test safety net where agents cannot be checked yet. Each cites its evidence. Returns (file name, TOML).
 pub fn propose_workflows(ins: &Insights) -> Vec<(String, String)> {
     let mut out: Vec<Workflow> = Vec::new();
     let days = ins.summary.days;
     for o in ins.opportunities.iter().take(4) {
         let Some(b) = base(&o.workflow) else { continue };
+        let mut principle = format!(
+            "{} such changes in {days} days, mostly in {}; agents take them with a {}-line budget (the 90th percentile here).",
+            o.changes,
+            if o.top_areas.is_empty() {
+                "the repository".to_string()
+            } else {
+                o.top_areas.join(", ")
+            },
+            budget(o.p90_lines)
+        );
+        let without = o.changes - o.with_tests;
+        if o.with_tests >= 5 && without >= 5 {
+            principle.push_str(&format!(
+                " On this history: {} of {} came without tests, and {:.0}% of those needed a follow-up fix, against {:.0}% of those with tests.",
+                without,
+                o.changes,
+                100.0 * o.without_tests_followed_by_fix as f64 / without as f64,
+                100.0 * o.with_tests_followed_by_fix as f64 / o.with_tests as f64
+            ));
+        }
         out.push(shape(
             b,
             slug(&o.kind),
             o.kind.clone(),
-            format!(
-                "{} such changes in {days} days, mostly in {}; agents take them with a {}-line budget (the 90th percentile here).",
-                o.changes,
-                if o.top_areas.is_empty() { "the repository".to_string() } else { o.top_areas.join(", ") },
-                budget(o.p90_lines)
-            ),
+            principle,
             Some(budget(o.p90_lines)),
             Some(6),
         ));
     }
-    if let (Some(h), Some(mut b)) = (ins.hotspots.first(), base("safe-refactor")) {
+    if let (Some(h), Some(mut b)) = (ins.hotspots.first(), base("test-first")) {
         b.harness = Harness::Strict;
+        for st in &mut b.stages {
+            match st.scope {
+                lp_workflow::StageScope::Tests => {
+                    st.instruction = "Write a test that reproduces the problem. Change only test files. The test must fail on the current code.".into();
+                }
+                lp_workflow::StageScope::Code => {
+                    st.instruction = "Make the failing test pass with the smallest fix. Do not change the tests written in the previous stage.".into();
+                }
+                _ => {}
+            }
+        }
+        let evidence = if h.fix_commits.is_empty() {
+            String::new()
+        } else {
+            format!(" Fixes: {}.", h.fix_commits.join(", "))
+        };
         out.push(shape(
             b,
             "hotspot-guard".into(),
             "Hotspot guard".into(),
             format!(
-                "Files that are fixed again and again ({} was fixed {} times) get small, strictly verified changes with a review packet.",
-                h.file, h.fixes
+                "{} needed {} fixes in {} changes by {} people. Each change there starts with a failing test that shows the problem, then the smallest fix that makes it pass.{evidence}",
+                h.file, h.fixes, h.changes, h.authors
             ),
-            Some(120),
+            Some(90),
             Some(3),
         ));
     }
-    if let (Some(p), Some(b)) = (&ins.practice, base("test-first")) {
-        out.push(shape(
+    if let (Some(bd), Some(mut b)) = (
+        ins.org.boundaries.iter().find(|b| b.barrier),
+        base("test-first"),
+    ) {
+        b.harness = Harness::Strict;
+        let mut wf = shape(
             b,
-            "team-practice".into(),
-            "Our best contributors' practice".into(),
-            p.statement.clone(),
-            Some(budget(p.top_median_lines * 3.0)),
-            Some(6),
-        ));
+            "boundary-guard".into(),
+            "Boundary guard".into(),
+            format!(
+                "The code couples {} and {}, but their people rarely work on the same files ({} of {} pairs who need to coordinate have). Changes that cross into the other team's area add tests first and wait for a person from that team.",
+                bd.a, bd.b, bd.met_pairs, bd.needed_pairs
+            ),
+            Some(150),
+            Some(8),
+        );
+        if let Ok(text) = toml::to_string(&wf) {
+            let text = format!(
+                "{text}\n[[stages]]\nid = \"cross-team-review\"\ninstruction = \"A person from the team that owns the other side reviews the change before it goes on.\"\nscope = \"any\"\ncheck = \"approval\"\nrole = \"reviewer\"\n"
+            );
+            if let Ok(parsed) = lp_workflow::parse_workflow(&text) {
+                wf = parsed;
+            }
+        }
+        out.push(wf);
+    }
+    let sure: Vec<&crate::Habit> = ins
+        .habits
+        .iter()
+        .filter(|h| h.helps && h.confidence != "thin")
+        .collect();
+    if !sure.is_empty() {
+        let tests = sure.iter().any(|h| h.id == "tests-with-change");
+        let lines = sure
+            .iter()
+            .find_map(|h| h.threshold_lines)
+            .map(|l| budget(l as f64 * 2.0));
+        let files = sure.iter().any(|h| h.id == "one-area").then_some(4);
+        if let Some(b) = base(if tests { "test-first" } else { "change" }) {
+            out.push(shape(
+                b,
+                "team-practice".into(),
+                "Team practice".into(),
+                sure.iter()
+                    .map(|h| h.statement.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                lines.or(Some(200)),
+                files.or(Some(8)),
+            ));
+        }
     }
     let need: Vec<&str> = ins
         .areas

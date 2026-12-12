@@ -425,6 +425,75 @@ impl Registry {
                     "required": []
                 }),
             ),
+            builtin_spec(
+                "style.learn",
+                "The house style learned from the code: each convention with how settled it is, examples, exceptions and the areas that do it differently; questions where the code disagrees with itself. Rust today.",
+                Effect::ReadOnly,
+                serde_json::json!({
+                    "type": "object",
+                    "properties": {},
+                    "required": []
+                }),
+            ),
+            builtin_spec(
+                "style.check",
+                "Check changes against the house style the team confirmed in .launchpad/conventions.toml: the lines added since `base` (default the last commit), or every file with all_files. Deterministic, no model. Also reports agent context sections that are out of date or edited by hand.",
+                Effect::ReadOnly,
+                serde_json::json!({
+                    "type": "object",
+                    "properties": {
+                        "base": {"type": "string"},
+                        "all_files": {"type": "boolean"}
+                    },
+                    "required": []
+                }),
+            ),
+            builtin_spec(
+                "orchestration.show",
+                "How the team works as Launchpad runs it: the orchestration's layers (defaults, teams, areas) and, for a path, each setting in force with the layer that set it, and the checks that run there.",
+                Effect::ReadOnly,
+                serde_json::json!({
+                    "type": "object",
+                    "properties": {"path": {"type": "string"}},
+                    "required": []
+                }),
+            ),
+            builtin_spec(
+                "decisions.verify",
+                "The record of decisions about how the team works (.launchpad/decisions.jsonl) and whether its hash chain is intact.",
+                Effect::ReadOnly,
+                serde_json::json!({"type": "object", "properties": {}, "required": []}),
+            ),
+            builtin_spec(
+                "intents.check",
+                "The team's intents (what changes in each area are for) and the ones that need a person: drafts, intents no test holds, and intents whose tests changed after they were confirmed.",
+                Effect::ReadOnly,
+                serde_json::json!({"type": "object", "properties": {}, "required": []}),
+            ),
+            builtin_spec(
+                "team.measures",
+                "Whether the team is faster, not just busier, measured on changes and never on people: trusted changes per week, follow-up fixes per change, the share checked against the house style, newcomer time to a first safe change.",
+                Effect::ReadOnly,
+                serde_json::json!({
+                    "type": "object",
+                    "properties": {"days": {"type": "integer", "minimum": 1}},
+                    "required": []
+                }),
+            ),
+            builtin_spec(
+                "org.model",
+                "The organisation as Launchpad models it from git and people.toml: teams and what they own, where the code couples teams and whether their people meet in it (barriers and bridges), areas one person knows, predictions tested on recent history, the levels of intelligence with their costs, and the findings that act on it.",
+                Effect::ReadOnly,
+                serde_json::json!({
+                    "type": "object",
+                    "properties": {
+                        "days": {"type": "integer", "minimum": 1},
+                        "names": {"type": "boolean"},
+                        "goal": {"type": "string", "enum": ["solo", "team", "organisation"]}
+                    },
+                    "required": []
+                }),
+            ),
         ];
         for spec in specs {
             let _ = registry.register(spec);

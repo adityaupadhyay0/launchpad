@@ -1,0 +1,30 @@
+name = "fleet-migrations"
+title = "Fleet-wide migrations by a background agent (as Spotify describes Honk and Fleet Management)"
+status = "draft"
+summary = "The owners of a library or platform migrate every consumer themselves, across thousands of repositories, by describing the change in plain language and letting a background agent open the pull requests; the code's owners review them."
+built_from = "Public writing and talks by Spotify engineers; not checked with anyone at Spotify; no endorsement implied."
+sources = [
+  "https://engineering.atspotify.com/2025/11/spotifys-background-coding-agent-part-1",
+  "https://engineering.atspotify.com/2026/4/background-coding-agents-dataset-migrations-honk-part-4",
+]
+flow = [
+  "The owner of a library or dataset describes the change once, in plain language",
+  "A fleet tool finds every component that needs it, using the software catalogue's ownership",
+  "A background agent makes the change in each repository and verifies it separately",
+  "Pull requests go to each component's owners",
+]
+roles = ["Library and platform owners drive migrations", "Component owners review"]
+prerequisites = ["A catalogue of components and their owners", "Builds and tests per repository"]
+fits = ["Many repositories with the same kind of change", "Upgrades, deprecations and dependency moves"]
+does_not_fit = ["One-off feature work in a single codebase"]
+
+[orchestration]
+name = "Fleet-wide migrations"
+description = "Owners of the thing being changed drive the migration; the code's owners review."
+
+[orchestration.defaults]
+workflow = "safe-refactor"
+rigour = "standard"
+reviewers = ["owner"]
+agents = true
+conventions = true

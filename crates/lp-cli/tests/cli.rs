@@ -28,7 +28,7 @@ fn ops_list_text_and_json() {
     let out = lp(&["ops", "list"]);
     assert!(out.status.success());
     let text = String::from_utf8(out.stdout).unwrap();
-    assert_eq!(text.lines().count(), 35);
+    assert_eq!(text.lines().count(), 42);
     assert!(
         text.lines()
             .any(|l| l.starts_with("profile.apply_change") && l.contains("side_effect"))
@@ -36,13 +36,13 @@ fn ops_list_text_and_json() {
 
     let out = lp(&["ops", "list", "--json"]);
     assert!(out.status.success());
-    assert_eq!(json(&out).as_array().unwrap().len(), 35);
+    assert_eq!(json(&out).as_array().unwrap().len(), 42);
 }
 
 #[test]
 fn ops_schema_surfaces() {
     let mcp = json(&lp(&["ops", "schema", "--format", "mcp"]));
-    assert_eq!(mcp.as_array().unwrap().len(), 35);
+    assert_eq!(mcp.as_array().unwrap().len(), 42);
     let api = json(&lp(&["ops", "schema", "--format", "openapi"]));
     assert_eq!(api["openapi"], "3.1.0");
 }
@@ -1452,108 +1452,6 @@ fn import_from_github_clones_shallowly() {
         assert_eq!(surgical_count(&text), expected, "{url}: {text}");
     }
     assert!(!r.join(".launchpad/workflows").exists());
-}
-
-/// Stops the studio server when a test ends, passing or not.
-struct Running(std::process::Child);
-
-impl Drop for Running {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
-#[test]
-fn studio_serves_the_page_and_allows_only_the_studio_side_effects() {
-    use std::io::{BufRead, Read, Write};
-    let d = tempfile::tempdir().unwrap();
-    let r = d.path().join("repo");
-    std::fs::create_dir_all(r.join(".launchpad/proposed/workflows")).unwrap();
-    std::fs::write(
-        r.join(".launchpad/proposed/workflows/offered.toml"),
-        SURGICAL.replace("\"surgical-tdd\"", "\"offered\""),
-    )
-    .unwrap();
-    let mut studio = Running(
-        Command::new(env!("CARGO_BIN_EXE_launchpad"))
-            .args(["studio", "--no-open"])
-            .current_dir(&r)
-            .env("LAUNCHPAD_SCRIPTED_REPLIES", import_replies(d.path(), 1))
-            .env_remove("LAUNCHPAD_TOKEN")
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .unwrap(),
-    );
-    // As with `launchpad serve`, the address is announced on stderr. Keep the pipe open.
-    let mut stderr = std::io::BufReader::new(studio.0.stderr.take().unwrap());
-    let mut seen = String::new();
-    let addr = loop {
-        let mut line = String::new();
-        let n = stderr.read_line(&mut line).unwrap();
-        assert!(n > 0, "the studio did not start: {seen}");
-        seen.push_str(&line);
-        if let Some((_, rest)) = line.split_once("listening on http://") {
-            break rest
-                .split(|c: char| c == '/' || c.is_whitespace())
-                .next()
-                .unwrap()
-                .to_string();
-        }
-    };
-    let send = |method: &str, path: &str, body: &str| -> (u16, String) {
-        let mut s = std::net::TcpStream::connect(&addr).unwrap();
-        write!(
-            s,
-            "{method} {path} HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n\r\n{body}",
-            body.len()
-        )
-        .unwrap();
-        let mut resp = String::new();
-        s.read_to_string(&mut resp).unwrap();
-        let status = resp.split(' ').nth(1).unwrap().parse().unwrap();
-        let body = resp.split_once("\r\n\r\n").unwrap().1.to_string();
-        (status, body)
-    };
-    let op = |name: &str, input: serde_json::Value| -> (u16, serde_json::Value) {
-        let (st, body) = send("POST", &format!("/v1/ops/{name}"), &input.to_string());
-        (st, serde_json::from_str(&body).unwrap())
-    };
-
-    let (st, page) = send("GET", "/workflows", "");
-    assert_eq!(st, 200);
-    assert!(page.contains("What this edit changes"));
-
-    // Import understands the skill and saves nothing.
-    let (st, v) = op(
-        "workflows.import",
-        serde_json::json!({"text": "# Surgical\n", "source": "pasted"}),
-    );
-    assert_eq!(st, 200, "{v}");
-    assert!(
-        v["toml"]
-            .as_str()
-            .unwrap()
-            .contains("name = \"surgical-tdd\""),
-        "{v}"
-    );
-    assert_eq!(v["sentence"], SURGICAL_SENTENCE);
-    assert!(v["warnings"].is_array(), "{v}");
-    assert!(!r.join(".launchpad/workflows").exists());
-
-    let (st, v) = op("workflows.save", serde_json::json!({"text": SURGICAL}));
-    assert_eq!(st, 200, "{v}");
-    assert!(r.join(".launchpad/workflows/surgical-tdd.toml").exists());
-    let (st, v) = op("workflows.accept", serde_json::json!({"name": "offered"}));
-    assert_eq!(st, 200, "{v}");
-    assert!(r.join(".launchpad/workflows/offered.toml").exists());
-
-    // Everything else with side effects stays refused.
-    let (st, v) = op("work.do", serde_json::json!({"title": "x"}));
-    assert_eq!(st, 403, "{v}");
-    assert_eq!(v["error"]["kind"], "not_allowed");
 }
 
 #[test]

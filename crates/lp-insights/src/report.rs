@@ -101,8 +101,16 @@ pub fn insights_markdown(i: &Insights) -> String {
     for h in &i.hotspots {
         let _ = writeln!(
             o,
-            "- `{}`: {} fixes in {} changes by {} people",
-            h.file, h.fixes, h.changes, h.authors
+            "- `{}`: {} fixes in {} changes by {} people{}",
+            h.file,
+            h.fixes,
+            h.changes,
+            h.authors,
+            if h.fix_commits.is_empty() {
+                String::new()
+            } else {
+                format!(" (fixes: {})", h.fix_commits.join(", "))
+            }
         );
     }
     for h in &i.many_hands {
@@ -115,8 +123,14 @@ pub fn insights_markdown(i: &Insights) -> String {
     for s in &i.single_owner {
         let _ = writeln!(o, "- single owner: {s}");
     }
-    if let Some(pr) = &i.practice {
-        let _ = writeln!(o, "\n## Practices worth spreading\n\n{}", pr.statement);
+    if !i.habits.is_empty() {
+        let _ = writeln!(o, "\n## Habits worth spreading\n");
+        for h in &i.habits {
+            let _ = writeln!(o, "- **{}** ({}): {}", h.title, h.confidence, h.statement);
+            if !h.evidence.is_empty() {
+                let _ = writeln!(o, "  Follow-up fixes without it: {}", h.evidence.join(", "));
+            }
+        }
     }
     let _ = writeln!(o, "\n## Notes\n");
     for n in &i.notes {

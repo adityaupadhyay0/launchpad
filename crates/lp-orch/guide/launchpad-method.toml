@@ -1,0 +1,33 @@
+name = "launchpad-method"
+title = "The Launchpad Method"
+status = "published"
+summary = "Intent, build, check by risk, review meaning, ship, learn. Free checks everywhere; model review and proofs only where risk lives; owners review; agents never open more changes than the team can review."
+built_from = "Launchpad's own design: the research behind it is in the SRS."
+sources = []
+flow = [
+  "Say what the change is for (an intent) where the area asks for one",
+  "An agent builds it on its own branch",
+  "Free checks first: house style, build and tests",
+  "Model review only where the area's rigour asks for it, priced before it runs",
+  "The area's owner reviews what tests cannot judge",
+  "Every decision about how the team works is recorded",
+]
+roles = ["Owners review their areas", "Anyone can change the orchestration; every change is recorded"]
+prerequisites = ["A build and tests that run from the command line"]
+fits = ["Teams of any size starting with agents", "Repositories with clear areas and owners"]
+does_not_fit = ["Teams that want agents to merge without a person"]
+
+[orchestration]
+name = "Launchpad Method"
+description = "Intent, build, check by risk, review meaning, ship, learn."
+
+[orchestration.defaults]
+workflow = "tdd"
+rigour = "standard"
+reviewers = ["owner"]
+wip_limit = 6
+agents = true
+conventions = true
+intents = false
+model_review_over_lines = 200
+auto_approve_usd = 0.0

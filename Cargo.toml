@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/adityaupadhyay0/launchpad"
@@ -33,6 +33,8 @@ lp-parallel = { path = "crates/lp-parallel" }
 lp-org = { path = "crates/lp-org" }
 lp-adapters = { path = "crates/lp-adapters" }
 lp-mcp-client = { path = "crates/lp-mcp-client" }
+lp-style = { path = "crates/lp-style" }
+lp-orch = { path = "crates/lp-orch" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.9"
@@ -40,9 +42,11 @@ thiserror = "2"
 sha2 = "0.10"
 clap = { version = "4", features = ["derive"] }
 tempfile = "3"
+ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
 
 [workspace.lints.clippy]
 unwrap_used = "warn"

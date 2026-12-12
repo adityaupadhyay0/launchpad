@@ -16,68 +16,14 @@ use std::process::ExitCode;
 
 mod adapters_cli;
 mod connect;
+mod gate;
+mod house;
+mod orch;
 mod org;
+mod orgmodel;
 mod registry_cli;
+mod tui;
 mod ui;
-
-/// Bind the HTTP listener for `launchpad view`, falling back to the next free loopback port
-/// when the default `127.0.0.1:7878` is already in use.
-fn bind_view_listener(addr: &str) -> Result<std::net::TcpListener, String> {
-    match std::net::TcpListener::bind(addr) {
-        Ok(l) => Ok(l),
-        Err(_) if addr == "127.0.0.1:7878" => bind_next_free_loopback(7879),
-        Err(e) => Err(format!("failed to bind {addr}: {e}")),
-    }
-}
-
-fn bind_next_free_loopback(start_port: u16) -> Result<std::net::TcpListener, String> {
-    let end_port = start_port.saturating_add(19);
-    for port in start_port..=end_port {
-        if let Ok(l) = std::net::TcpListener::bind(("127.0.0.1", port)) {
-            return Ok(l);
-        }
-    }
-    std::net::TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())
-}
-
-/// Start the local web view server for `repo` on `addr` and optionally open a browser (UX-11, UX-13).
-fn run_view(repo: &std::path::Path, addr: &str, no_open: bool) -> Result<ExitCode, String> {
-    use std::net::ToSocketAddrs as _;
-
-    let token = std::env::var("LAUNCHPAD_TOKEN")
-        .ok()
-        .filter(|s| !s.is_empty());
-
-    let resolved: Vec<std::net::SocketAddr> = addr
-        .to_socket_addrs()
-        .map_err(|e| format!("invalid address {addr}: {e}"))?
-        .collect();
-    let is_loopback = !resolved.is_empty() && resolved.iter().all(|a| a.ip().is_loopback());
-    if !is_loopback && token.is_none() && lp_surface::http::OAuth::from_env().is_none() {
-        return Err(format!(
-            "refusing to bind non-loopback address {addr} without LAUNCHPAD_TOKEN or OAuth (LAUNCHPAD_OAUTH_ISSUER and LAUNCHPAD_OAUTH_INTROSPECT)"
-        ));
-    }
-
-    let listener = bind_view_listener(addr)?;
-    let bound_addr = listener.local_addr().map_err(|e| e.to_string())?;
-    let url = format!("http://{bound_addr}/");
-    println!("Launchpad view: {url}");
-    let _ = std::io::stdout().flush();
-    if !no_open {
-        #[cfg(target_os = "windows")]
-        let _ = std::process::Command::new("cmd")
-            .args(["/C", "start", "", &url])
-            .spawn();
-        #[cfg(target_os = "macos")]
-        let _ = std::process::Command::new("open").arg(&url).spawn();
-        #[cfg(all(unix, not(target_os = "macos")))]
-        let _ = std::process::Command::new("xdg-open").arg(&url).spawn();
-    }
-    let surface = std::sync::Arc::new(lp_surface::Surface::new(repo, false));
-    lp_surface::serve_http(surface, listener, token, None).map_err(|e| e.to_string())?;
-    Ok(ExitCode::SUCCESS)
-}
 
 #[derive(Parser, Debug)]
 #[command(
@@ -455,20 +401,11 @@ enum Command {
         #[arg(long, default_value = ".")]
         repo: PathBuf,
     },
-    /// Open the local web view for a repository's runs and proof (UX-11, UX-13).
-    /// Starts the HTTP server on loopback (`127.0.0.1:7878`, or the next free port),
-    /// prints `Launchpad view: http://<addr>/`, opens the browser unless `--no-open`,
-    /// and serves until interrupted.
+    /// A repository's runs and their proof, in the studio (UX-11, UX-13).
     View {
         /// Repository root.
         #[arg(long, default_value = ".")]
         repo: PathBuf,
-        /// Address to bind (`host:port`).
-        #[arg(long, default_value = "127.0.0.1:7878")]
-        addr: String,
-        /// Do not open a browser automatically.
-        #[arg(long)]
-        no_open: bool,
     },
     /// Summarise recorded runs per workflow and model.
     Scorecard {
@@ -590,17 +527,23 @@ enum Command {
         #[arg(long, default_value = "launchpad-workspace.toml")]
         file: PathBuf,
     },
-    /// Open the workflow studio in the browser: read, edit and compare workflows.
+    /// The studio, in the terminal: overview, orchestration, house style, intents, workflows,
+    /// organisation, runs and the record, with every change recorded.
     Studio {
         /// Repository root.
         #[arg(long, default_value = ".")]
         repo: PathBuf,
-        /// Address to bind.
-        #[arg(long, default_value = STUDIO_ADDR)]
-        addr: String,
-        /// Do not open a browser.
-        #[arg(long)]
-        no_open: bool,
+        /// Open on this view: overview, orchestration, house-style, intents, workflows,
+        /// organisation, runs or record.
+        #[arg(long, default_value = "overview")]
+        view: String,
+        /// Print one frame as ANSI text instead of opening the studio, at this size
+        /// (e.g. 140x40), after pressing these keys.
+        #[arg(long, value_name = "WxH")]
+        snapshot: Option<String>,
+        /// Keys to press before the snapshot (e.g. "jjc").
+        #[arg(long, default_value = "")]
+        keys: String,
     },
     /// Connect an agent (Claude Code, Antigravity, OpenCode, Cursor, Codex, VS Code) to Launchpad over MCP.
     Connect {
@@ -692,7 +635,7 @@ enum Command {
     },
     /// X-ray a team or organisation from git history: teams, where time goes, agent
     /// readiness, what can move to agents, practices worth spreading, and a plan.
-    /// Writes `.launchpad/insights/` (index.html, insights.md, insights.json).
+    /// Writes `.launchpad/insights/` (insights.md, insights.json).
     Insights {
         /// Repositories to read (repeatable; default: the current one).
         #[arg(long = "repo")]
@@ -703,7 +646,7 @@ enum Command {
         /// Show contributors' names instead of anonymous labels.
         #[arg(long)]
         names: bool,
-        /// Open the report in the browser.
+        /// Open the findings in the studio afterwards.
         #[arg(long)]
         open: bool,
         /// Where to write the report (default: `<first repo>/.launchpad/insights`).
@@ -712,6 +655,156 @@ enum Command {
         /// Also turn the findings into editable workflows under `.launchpad/proposed/workflows/`.
         #[arg(long)]
         propose: bool,
+    },
+    /// The organisation as Launchpad models it: teams, who owns what, where coordination
+    /// breaks (barriers and bridges), areas one person knows, and predictions tested on recent
+    /// history. `--plan` shows the levels of intelligence and what each costs; `--propose`
+    /// writes the inferred team structure to `.launchpad/proposed/people.toml` to correct, and
+    /// `--accept` declares it.
+    Org {
+        /// Repository root.
+        #[arg(long, default_value = ".")]
+        repo: PathBuf,
+        /// Days of history (default: widen 180, 365, 730 days until there is enough).
+        #[arg(long)]
+        days: Option<u32>,
+        /// With --propose: include people's names (otherwise only teams are proposed).
+        #[arg(long)]
+        names: bool,
+        /// What you are trying to do: solo, team, or organisation.
+        #[arg(long)]
+        goal: Option<String>,
+        /// Show the levels of intelligence, what each adds and costs, and which are recommended.
+        #[arg(long)]
+        plan: bool,
+        /// Write the inferred team structure to .launchpad/proposed/people.toml.
+        #[arg(long)]
+        propose: bool,
+        /// Move .launchpad/proposed/people.toml to .launchpad/people.toml.
+        #[arg(long)]
+        accept: bool,
+        /// With --accept: replace an existing .launchpad/people.toml.
+        #[arg(long)]
+        force: bool,
+    },
+    /// The house style, learned from the code: how this team already writes code, how settled
+    /// each convention is, where to see it, where the code does otherwise, and questions where
+    /// the code disagrees with itself. Rust today.
+    ///
+    /// Decide with --confirm, --reject or --confirm-settled (written to
+    /// .launchpad/conventions.toml); --check checks the lines a change adds against what is
+    /// confirmed; --write-context puts the confirmed style in AGENTS.md (and CLAUDE.md).
+    Conventions {
+        /// Repository root.
+        #[arg(long, default_value = ".")]
+        repo: PathBuf,
+        /// Show every example, not just the first.
+        #[arg(long)]
+        all: bool,
+        /// Write what Launchpad proposes to .launchpad/proposed/conventions.toml to read first.
+        #[arg(long)]
+        propose: bool,
+        /// Confirm a convention by id; for a question, choose the way: rust.format-args=inline.
+        #[arg(long, value_name = "ID[=WAY]")]
+        confirm: Vec<String>,
+        /// Reject a convention by id: it is never checked.
+        #[arg(long, value_name = "ID")]
+        reject: Vec<String>,
+        /// Confirm every settled convention at once; questions stay open.
+        #[arg(long)]
+        confirm_settled: bool,
+        /// Check against the confirmed conventions; exits 1 when something does it differently.
+        #[arg(long)]
+        check: bool,
+        /// With --check: the commit to compare with (default: the last commit).
+        #[arg(long, default_value = "HEAD")]
+        base: String,
+        /// With --check: check every file, not only the lines a change adds.
+        #[arg(long)]
+        all_files: bool,
+        /// Write the confirmed house style into AGENTS.md (and CLAUDE.md if present). Only
+        /// Launchpad's marked section is written; a section edited by hand is kept.
+        #[arg(long)]
+        write_context: bool,
+        /// With --write-context: replace a section someone edited by hand.
+        #[arg(long)]
+        force: bool,
+        /// Replay the confirmed rules over this many recent commits: what they would have
+        /// caught, before anyone is held to them.
+        #[arg(long, value_name = "COMMITS")]
+        replay: Option<usize>,
+        /// Turn lines someone wrote by hand in a house-style section, when they name code to
+        /// avoid, into rules checked on every change.
+        #[arg(long)]
+        adopt_hand_edits: bool,
+    },
+    /// Run the orchestration's gate on an agent change again: house style, intents, and model
+    /// review where the rigour calls for it. `--approve-spend` allows a model review above the
+    /// auto-approve limit.
+    Gate {
+        /// Work item id (the change is on lp/<id>).
+        id: String,
+        /// Repository root.
+        #[arg(long, default_value = ".")]
+        repo: PathBuf,
+        /// Allow a model review that costs more than the auto-approve limit.
+        #[arg(long)]
+        approve_spend: bool,
+        /// Base revision (default: the repository's configured base).
+        #[arg(long)]
+        base: Option<String>,
+    },
+    /// How the team works, as Launchpad runs it: the layers (defaults, teams, areas), which
+    /// workflow and how much checking each part of the code gets, who reviews, how many agent
+    /// changes may be open, and the record of every decision.
+    Orchestration {
+        /// Repository root.
+        #[arg(long, default_value = ".", global = true)]
+        repo: PathBuf,
+        #[command(subcommand)]
+        cmd: Option<orch::OrchCmd>,
+    },
+    /// What changes are for: intents by area, read back in plain words, confirmed by a person,
+    /// and held by tests that cannot change unnoticed.
+    Intent {
+        /// Repository root.
+        #[arg(long, default_value = ".", global = true)]
+        repo: PathBuf,
+        #[command(subcommand)]
+        cmd: orch::IntentCmd,
+    },
+    /// Whether the team is faster, not just busier: trusted changes per week, follow-up fixes,
+    /// share checked against the house style, newcomer time to a first safe change, and review
+    /// time. Measured on changes, never on people.
+    Measures {
+        /// Repository root.
+        #[arg(long, default_value = ".")]
+        repo: PathBuf,
+        /// Days of history.
+        #[arg(long, default_value_t = 90)]
+        days: u32,
+        /// Also read review times from merged pull requests (needs `gh`).
+        #[arg(long)]
+        github: bool,
+    },
+    /// What reviewers keep asking for, from past review comments (GitHub through `gh`, or an
+    /// exported JSON file). `--rule <text>` turns a repeated correction into a checked rule.
+    Reviews {
+        /// Repository root.
+        #[arg(long, default_value = ".")]
+        repo: PathBuf,
+        /// Read comments from this JSON file instead of GitHub.
+        #[arg(long)]
+        from: Option<PathBuf>,
+        /// Show corrections made at least this many times.
+        #[arg(long, default_value_t = 2)]
+        min: usize,
+        /// Pages of 100 comments to read from GitHub.
+        #[arg(long, default_value_t = 5)]
+        pages: usize,
+        /// Turn the correction about this text into a rule checked on every change.
+        #[arg(long)]
+        rule: Option<String>,
     },
     /// Delivery metrics (lead time, deploy frequency, change failure, time to restore, rework),
     /// Launchpad work versus other work.
@@ -1364,9 +1457,21 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         Command::Doctor { repo } => run_doctor(&repo, cli.json),
         Command::Studio {
             repo,
-            addr,
-            no_open,
-        } => run_studio(repo, &addr, no_open),
+            view,
+            snapshot,
+            keys,
+        } => tui::View::parse(&view)
+            .ok_or_else(|| format!("unknown view {view}"))
+            .and_then(|v| match snapshot {
+                Some(size) => {
+                    let (w, h) = size
+                        .split_once('x')
+                        .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
+                        .ok_or_else(|| format!("size as WxH, e.g. 140x40, not {size}"))?;
+                    tui::snapshot(&repo, v, w, h, &keys)
+                }
+                None => tui::run(&repo, v),
+            }),
         Command::Issue {
             source,
             workflow,
@@ -1484,6 +1589,106 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             out,
             propose,
         } => run_insights(repos, days, names, open, out, propose, cli.json),
+        Command::Org {
+            repo,
+            days,
+            names,
+            goal,
+            plan,
+            propose,
+            accept,
+            force,
+        } => orgmodel::run_org(
+            &repo,
+            days,
+            names,
+            goal.as_deref(),
+            plan,
+            propose,
+            accept,
+            force,
+            cli.json,
+        ),
+        Command::Gate {
+            id,
+            repo,
+            approve_spend,
+            base,
+        } => (|| {
+            let base_rev = resolve_base(&repo, base.as_deref());
+            let branch = format!("lp/{id}");
+            let r = repo.clone();
+            let g = gate::run(&repo, &id, &base_rev, &branch, approve_spend, move || {
+                gate::Reviewer::for_repo(&r, None, None)
+            })?
+            .ok_or_else(|| {
+                "no orchestration yet: `launchpad orchestration init` first".to_string()
+            })?;
+            if cli.json {
+                print_json(&serde_json::to_value(&g).map_err(|e| e.to_string())?)?;
+            } else {
+                gate::print(&g);
+            }
+            Ok(if g.passed() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(4)
+            })
+        })(),
+        Command::Orchestration { repo, cmd } => orch::run_orchestration(
+            &repo,
+            &cmd.unwrap_or(orch::OrchCmd::Show { path: None }),
+            cli.json,
+        ),
+        Command::Intent { repo, cmd } => orch::run_intent(&repo, &cmd, cli.json),
+        Command::Measures { repo, days, github } => {
+            orch::run_measures(&repo, days, github, cli.json)
+        }
+        Command::Reviews {
+            repo,
+            from,
+            min,
+            pages,
+            rule,
+        } => orch::run_reviews(
+            &repo,
+            from.as_deref(),
+            min,
+            pages,
+            rule.as_deref(),
+            cli.json,
+        ),
+        Command::Conventions {
+            repo,
+            all,
+            propose,
+            confirm,
+            reject,
+            confirm_settled,
+            check,
+            base,
+            all_files,
+            write_context,
+            force,
+            replay,
+            adopt_hand_edits,
+        } => house::run_conventions(
+            &repo,
+            &house::Request {
+                all,
+                propose,
+                confirm,
+                reject,
+                confirm_settled,
+                check,
+                base: (!all_files).then_some(base),
+                write_context,
+                force,
+                replay,
+                adopt_hand_edits,
+            },
+            cli.json,
+        ),
         Command::Metrics { repo, days, tags } => {
             let d = lp_learn::delivery(&repo, days, &tags).map_err(|e| e.to_string())?;
             if cli.json {
@@ -1493,11 +1698,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             }
             Ok(ExitCode::SUCCESS)
         }
-        Command::View {
-            repo,
-            addr,
-            no_open,
-        } => run_view(&repo, &addr, no_open),
+        Command::View { repo } => tui::run(&repo, tui::View::Runs),
         Command::Postmortem { run_id, repo } => run_postmortem(&repo, &run_id, cli.json),
         Command::Lessons { repo, write } => run_lessons(&repo, write, cli.json),
         Command::Classes { repo } => run_classes(&repo, cli.json),
@@ -2979,53 +3180,6 @@ fn run_workflows_migrate(repo: &std::path::Path, check: bool) -> Result<ExitCode
     })
 }
 
-fn run_studio(repo: PathBuf, addr: &str, no_open: bool) -> Result<ExitCode, String> {
-    use std::net::TcpListener;
-    let token = std::env::var("LAUNCHPAD_TOKEN")
-        .ok()
-        .filter(|s| !s.is_empty());
-    let listener = match TcpListener::bind(addr) {
-        Ok(l) => l,
-        Err(_) if addr == STUDIO_ADDR => {
-            TcpListener::bind("127.0.0.1:0").map_err(|e| format!("failed to bind {addr}: {e}"))?
-        }
-        Err(e) => return Err(format!("failed to bind {addr}: {e}")),
-    };
-    let bound = listener
-        .local_addr()
-        .map(|a| a.to_string())
-        .unwrap_or_else(|_| addr.to_string());
-    if !listener.local_addr().is_ok_and(|a| a.ip().is_loopback()) && token.is_none() {
-        return Err(format!(
-            "refusing to bind non-loopback address {addr} without LAUNCHPAD_TOKEN"
-        ));
-    }
-    let url = format!("http://{bound}/workflows");
-    eprintln!("listening on {url}");
-    eprintln!("the studio may save, import and accept workflows; nothing else changes");
-    if !no_open {
-        let _ = if cfg!(windows) {
-            std::process::Command::new("cmd")
-                .args(["/C", "start", "", &url])
-                .spawn()
-        } else if cfg!(target_os = "macos") {
-            std::process::Command::new("open").arg(&url).spawn()
-        } else {
-            std::process::Command::new("xdg-open").arg(&url).spawn()
-        };
-    }
-    let surface = lp_surface::Surface::new(repo, false).allowing(&[
-        "workflows.save",
-        "workflows.import",
-        "workflows.accept",
-    ]);
-    lp_surface::serve_http(std::sync::Arc::new(surface), listener, token, None)
-        .map_err(|e| format!("http server error: {e}"))?;
-    Ok(ExitCode::SUCCESS)
-}
-
-const STUDIO_ADDR: &str = "127.0.0.1:7979";
-
 /// `--detach`: re-launch this executable with the same arguments minus `--detach`, in the
 /// background, with stdout and stderr in `.launchpad/runs/<id>.log`.
 fn run_detached(repo: &std::path::Path, id: &str) -> Result<ExitCode, String> {
@@ -3146,6 +3300,20 @@ fn run_do(args: DoArgs, json: bool) -> Result<ExitCode, String> {
 }
 
 fn run_do_inner(args: DoArgs, json: bool, write_postmortem: bool) -> Result<ExitCode, String> {
+    // OR-3: agents never open more changes than the team can review. Only once the team has
+    // written an orchestration; the limit is theirs to change.
+    if lp_orch::Orchestration::path(&args.repo).exists() {
+        let (o, _) =
+            lp_orch::Orchestration::load_or_default(&args.repo).map_err(|e| e.to_string())?;
+        let (ok, open, limit) = lp_orch::wip_allows(&args.repo, &o);
+        if !ok {
+            return Err(format!(
+                "{open} agent changes are open and the team's limit is {limit}: review or merge one first \
+                 (`git branch --list 'lp/*' --no-merged`), or raise it with \
+                 `launchpad orchestration set defaults wip_limit=<n>`"
+            ));
+        }
+    }
     if let Some(path) = &args.profile {
         let profile = load_profile(path)?;
         // GOV-01..03, INT-11
@@ -3333,6 +3501,27 @@ fn run_do_inner(args: DoArgs, json: bool, write_postmortem: bool) -> Result<Exit
                 lp_agent::AgentOutcome::NeedsClarification { .. } => ("questions", ""),
             };
             notify_finished(&req.repo, &req.id, label, &req.title, branch);
+            // The orchestration's gate: what the team decided must happen before a person
+            // spends time on this change.
+            if label == "verified" {
+                let worker = req.worker.clone();
+                let model = req.plan_model.clone();
+                let repo = req.repo.clone();
+                match gate::run(&req.repo, &req.id, &base_rev, branch, false, move || {
+                    gate::Reviewer::for_repo(&repo, worker.as_deref(), model.as_deref())
+                }) {
+                    Ok(Some(g)) => {
+                        if !json {
+                            gate::print(&g);
+                        }
+                        if !g.passed() && matches!(result, Ok(c) if c == ExitCode::SUCCESS) {
+                            return Ok(ExitCode::from(4));
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(e) => eprintln!("orchestration gate could not run: {e}"),
+                }
+            }
             result
         }
     }
@@ -4174,7 +4363,7 @@ fn load_profile(path: &std::path::Path) -> Result<DeploymentProfile, String> {
     DeploymentProfile::from_toml(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-fn print_json(value: &serde_json::Value) -> Result<(), String> {
+pub(crate) fn print_json(value: &serde_json::Value) -> Result<(), String> {
     let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
     println!("{text}");
     Ok(())
@@ -4473,7 +4662,7 @@ fn run_classes(repo: &std::path::Path, json: bool) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn parse_scripted_replies(text: &str) -> Result<Vec<lp_model::ScriptedReply>, String> {
+pub(crate) fn parse_scripted_replies(text: &str) -> Result<Vec<lp_model::ScriptedReply>, String> {
     let value: serde_json::Value =
         serde_json::from_str(text).map_err(|e| format!("invalid scripted replies: {e}"))?;
     let entries = value
@@ -4801,6 +4990,11 @@ fn run_insights(
     let opts = lp_insights::Options {
         days,
         names,
+        declared_teams: if repos.len() == 1 {
+            orgmodel::declared_teams(&repos[0])
+        } else {
+            Vec::new()
+        },
         ..lp_insights::Options::default()
     };
     eprintln!(
@@ -4809,13 +5003,15 @@ fn run_insights(
         if repos.len() == 1 { "y" } else { "ies" },
         days
     );
-    let ins = lp_insights::analyze(&repos, &opts).map_err(|e| e.to_string())?;
+    let ins = if repos.len() == 1 {
+        lp_insights::analyze_cached(&repos[0], &opts)
+    } else {
+        lp_insights::analyze(&repos, &opts)
+    }
+    .map_err(|e| e.to_string())?;
     let dir = out.unwrap_or_else(|| repos[0].join(".launchpad").join("insights"));
     std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-    let html_path = dir.join("index.html");
     let vocab = lp_workflow::Vocabulary::load(&repos[0]).unwrap_or_default();
-    std::fs::write(&html_path, vocab.render(&lp_insights::insights_html(&ins)))
-        .map_err(|e| e.to_string())?;
     std::fs::write(
         dir.join("insights.md"),
         vocab.render(&lp_insights::insights_markdown(&ins)),
@@ -4844,33 +5040,34 @@ fn run_insights(
         print_json(&value)?;
         return Ok(ExitCode::SUCCESS);
     }
-    print_insights_summary(&ins, &html_path);
+    let stems: Vec<String> = lp_insights::propose_workflows(&ins)
+        .into_iter()
+        .map(|(f, _)| f)
+        .collect();
+    print_insights_summary(
+        &ins,
+        &lp_insights::findings(&ins, &stems),
+        &dir.join("insights.md"),
+    );
     if !proposed_files.is_empty() {
         println!();
         println!("  proposed workflows (edit them, then accept):");
         for f in &proposed_files {
             println!("    .launchpad/proposed/workflows/{f}");
         }
-        println!(
-            "  next: launchpad studio  (edit visually), then launchpad workflows accept --all"
-        );
+        println!("  next: launchpad studio  (read them), then launchpad workflows accept --all");
     }
     if open {
-        let target = std::path::absolute(&html_path).unwrap_or(html_path.clone());
-        let t = target.display().to_string();
-        #[cfg(target_os = "windows")]
-        let _ = std::process::Command::new("cmd")
-            .args(["/C", "start", "", &t])
-            .spawn();
-        #[cfg(target_os = "macos")]
-        let _ = std::process::Command::new("open").arg(&t).spawn();
-        #[cfg(all(unix, not(target_os = "macos")))]
-        let _ = std::process::Command::new("xdg-open").arg(&t).spawn();
+        return tui::run(&repos[0], tui::View::Overview);
     }
     Ok(ExitCode::SUCCESS)
 }
 
-fn print_insights_summary(ins: &lp_insights::Insights, html: &std::path::Path) {
+fn print_insights_summary(
+    ins: &lp_insights::Insights,
+    findings: &[lp_insights::Finding],
+    report: &std::path::Path,
+) {
     use std::io::IsTerminal as _;
     let color = std::io::stdout().is_terminal()
         && std::env::var_os("NO_COLOR").is_none()
@@ -4917,6 +5114,30 @@ fn print_insights_summary(ins: &lp_insights::Insights, html: &std::path::Path) {
         bold(&format!("{:.0}%", s.rework_share * 100.0)),
         bold(&ins.teams.len().to_string())
     );
+    if !findings.is_empty() {
+        println!();
+        println!("  {}", lav("WHAT IS TRUE HERE"));
+        for f in findings {
+            let mark = match f.confidence.as_str() {
+                "strong" => mint("●"),
+                "moderate" => paint("38;2;217;164;65", "●"),
+                _ => dim("○"),
+            };
+            println!("  {mark} {}  {}", bold(&f.number), f.claim);
+            let ev = if f.evidence.is_empty() {
+                String::new()
+            } else {
+                format!(" · {} commits: {}", f.evidence.len(), f.evidence.join(" "))
+            };
+            println!(
+                "    {}",
+                dim(&format!(
+                    "{} · act on it: workflow {}{ev}",
+                    f.confidence, f.workflow
+                ))
+            );
+        }
+    }
     println!();
     println!("  {}", lav("THE PLAN"));
     for (n, st) in ins.plan.iter().enumerate() {
@@ -4949,7 +5170,7 @@ fn print_insights_summary(ins: &lp_insights::Insights, html: &std::path::Path) {
         );
     }
     println!();
-    println!("  {} {}", dim("report:"), html.display());
+    println!("  {} {}", dim("report:"), report.display());
     println!("  {} launchpad insights --open", dim("next:"));
 }
 
@@ -5110,10 +5331,56 @@ fn run_adopt(repo: &std::path::Path, max_commits: usize, json: bool) -> Result<E
     for (f, text) in &prop.workflows {
         std::fs::write(wdir.join(f), text).map_err(|e| e.to_string())?;
     }
-    let md = lp_learn::adopt::adoption_markdown(&practice, &prop);
+    // The same history engine as `launchpad insights`: its evidence-backed workflows join the
+    // proposal, so the X-ray and the setup always agree.
+    let mut from_history: Vec<String> = Vec::new();
+    let mut history_note: Option<String> = None;
+    let opts = lp_insights::Options {
+        days: 365,
+        max_commits,
+        declared_teams: orgmodel::declared_teams(repo),
+        ..lp_insights::Options::default()
+    };
+    match lp_insights::analyze(&[repo.to_path_buf()], &opts) {
+        Ok(ins) => {
+            for (f, text) in lp_insights::propose_workflows(&ins) {
+                let path = wdir.join(&f);
+                if prop.workflows.iter().any(|(g, _)| g == &f) || path.exists() {
+                    continue;
+                }
+                std::fs::write(&path, text).map_err(|e| e.to_string())?;
+                from_history.push(f);
+            }
+            if let Some(h) = ins
+                .habits
+                .iter()
+                .find(|h| h.helps && h.confidence != "thin")
+            {
+                history_note = Some(h.statement.clone());
+            }
+        }
+        Err(e) => history_note = Some(format!("history not read: {e}")),
+    }
+    let mut md = lp_learn::adopt::adoption_markdown(&practice, &prop);
+    if !from_history.is_empty() || history_note.is_some() {
+        md.push_str("\n## From the history engine\n\n");
+        for f in &from_history {
+            md.push_str(&format!(
+                "- proposed `{f}` (its principle cites the evidence)\n"
+            ));
+        }
+        if let Some(n) = &history_note {
+            md.push_str(&format!("- {n}\n"));
+        }
+    }
     std::fs::write(repo.join(".launchpad").join("adoption.md"), &md).map_err(|e| e.to_string())?;
     if json {
-        print_json(&serde_json::json!({ "practice": practice, "proposal": prop }))?;
+        print_json(&serde_json::json!({
+            "practice": practice,
+            "proposal": prop,
+            "from_history": from_history,
+            "history_note": history_note,
+        }))?;
         return Ok(ExitCode::SUCCESS);
     }
     println!(
@@ -5140,8 +5407,14 @@ fn run_adopt(repo: &std::path::Path, max_commits: usize, json: bool) -> Result<E
     for (f, _) in &prop.workflows {
         println!("  .launchpad/proposed/workflows/{f}");
     }
+    for f in &from_history {
+        println!("  .launchpad/proposed/workflows/{f}  (from history)");
+    }
     for r in &prop.reasons {
         println!("  - {r}");
+    }
+    if let Some(n) = &history_note {
+        println!("  - {n}");
     }
     println!("report: .launchpad/adoption.md");
     println!("next: edit .launchpad/proposed/, then launchpad adopt --accept");
@@ -6021,16 +6294,6 @@ mod tests {
                     .to_string()
             )
         );
-    }
-
-    #[test]
-    #[allow(clippy::expect_used)]
-    fn bind_next_free_loopback_skips_occupied_port() {
-        let occupied = std::net::TcpListener::bind("127.0.0.1:0").expect("bind occupied");
-        let port = occupied.local_addr().expect("local_addr").port();
-        let next = bind_next_free_loopback(port).expect("bind next");
-        let next_port = next.local_addr().expect("next local_addr").port();
-        assert_ne!(next_port, port);
     }
 
     #[test]

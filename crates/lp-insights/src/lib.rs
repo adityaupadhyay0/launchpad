@@ -8,12 +8,18 @@
 #![allow(clippy::type_complexity)]
 
 pub mod adoption;
-mod html;
+mod depth;
+mod findings;
+mod habits;
 pub mod impact;
+mod org;
 mod propose;
 mod report;
 
-pub use html::insights_html;
+pub use depth::{Goal, Level, Prices, intelligence_plan};
+pub use findings::{Finding, findings};
+pub use habits::Habit;
+pub use org::{AskAbout, Boundary, Claim, Coupling, Island, OrgModel, OrgTeam};
 pub use propose::propose_workflows;
 pub use report::insights_markdown;
 
@@ -71,6 +77,8 @@ pub struct Options {
     pub names: bool,
     /// Hours per change kind.
     pub hours: HourModel,
+    /// Declared teams from `people.toml`: (name, path prefixes owned). Empty means infer.
+    pub declared_teams: Vec<(String, Vec<String>)>,
 }
 
 impl Default for Options {
@@ -80,6 +88,7 @@ impl Default for Options {
             max_commits: 20_000,
             names: false,
             hours: HourModel::default(),
+            declared_teams: Vec::new(),
         }
     }
 }
@@ -88,6 +97,7 @@ impl Default for Options {
 #[derive(Debug, Clone)]
 struct Commit {
     repo: String,
+    sha: String,
     author: String,
     time: i64,
     subject: String,
@@ -238,7 +248,7 @@ fn read_commits(
             &since_arg,
             &max_arg,
             "--numstat",
-            "--format=%x1e%an%x1f%ae%x1f%at%x1f%s",
+            "--format=%x1e%h%x1f%aN%x1f%aE%x1f%at%x1f%s",
         ],
     )?;
     let mut commits = Vec::new();
@@ -246,7 +256,7 @@ fn read_commits(
         let mut lines = rec.lines();
         let Some(head) = lines.next() else { continue };
         let parts: Vec<&str> = head.split('\u{1f}').collect();
-        if parts.len() < 4 {
+        if parts.len() < 5 {
             continue;
         }
         let mut files = Vec::new();
@@ -257,21 +267,16 @@ fn read_commits(
             }
             let add: u64 = cols[0].parse().unwrap_or(0);
             let del: u64 = cols[1].parse().unwrap_or(0);
-            let mut path = cols[2].to_string();
-            if let Some((_, rhs)) = path.split_once(" => ") {
-                path = rhs.trim_end_matches('}').to_string();
-                if let Some((pre, _)) = cols[2].split_once('{') {
-                    path = format!("{pre}{path}");
-                }
-            }
+            let path = renamed_to(cols[2]);
             files.push((path, add + del));
         }
-        let subject = parts[3].to_string();
+        let subject = parts[4].to_string();
         commits.push(Commit {
             repo: name.clone(),
-            author: parts[0].to_string(),
-            bot: is_bot(parts[0], parts[1]),
-            time: parts[2].parse().unwrap_or(0),
+            sha: parts[0].to_string(),
+            author: parts[1].to_string(),
+            bot: is_bot(parts[1], parts[2]),
+            time: parts[3].parse().unwrap_or(0),
             class: classify_title(&subject),
             subject,
             files,
@@ -310,6 +315,21 @@ fn read_commits(
         }
     }
     Ok((commits, lead_hours, merge_count))
+}
+
+/// The new path of a numstat entry: `a/{old => new}/b` becomes `a/new/b`, `old => new` becomes
+/// `new`.
+fn renamed_to(raw: &str) -> String {
+    if let (Some(open), Some(close)) = (raw.find('{'), raw.rfind('}')) {
+        if open < close {
+            if let Some((_, new)) = raw[open + 1..close].split_once(" => ") {
+                let joined = format!("{}{}{}", &raw[..open], new, &raw[close + 1..]);
+                return joined.replace("//", "/");
+            }
+        }
+    }
+    raw.split_once(" => ")
+        .map_or_else(|| raw.to_string(), |(_, new)| new.to_string())
 }
 
 fn median(v: &mut [f64]) -> f64 {
@@ -399,6 +419,8 @@ pub struct Hotspot {
     pub changes: usize,
     pub fixes: usize,
     pub authors: usize,
+    /// Short hashes of the fixes to this file (up to 8): the evidence.
+    pub fix_commits: Vec<String>,
 }
 
 /// A kind of work that can move to agents.
@@ -415,20 +437,12 @@ pub struct Opportunity {
     pub examples: Vec<String>,
     /// 90th percentile of lines changed by this kind of change.
     pub p90_lines: f64,
-}
-
-/// What the most reliable contributors do differently.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Practice {
-    pub contributors_compared: usize,
-    pub top_group: usize,
-    pub top_tests_share: f64,
-    pub rest_tests_share: f64,
-    pub top_followed_by_fix: f64,
-    pub rest_followed_by_fix: f64,
-    pub top_median_lines: f64,
-    pub rest_median_lines: f64,
-    pub statement: String,
+    /// Changes of this kind that came with tests.
+    pub with_tests: usize,
+    /// Of those with tests, how many needed a follow-up fix within two weeks.
+    pub with_tests_followed_by_fix: usize,
+    /// Of those without tests, how many needed a follow-up fix within two weeks.
+    pub without_tests_followed_by_fix: usize,
 }
 
 /// One step of the plan.
@@ -452,7 +466,10 @@ pub struct Insights {
     pub opportunities: Vec<Opportunity>,
     pub capacity_hours_per_month: f64,
     pub capacity_engineers: f64,
-    pub practice: Option<Practice>,
+    /// Habits measured on changes, the surest helpful ones first.
+    pub habits: Vec<Habit>,
+    /// The model of the organisation: structure, coordination, and tested predictions.
+    pub org: OrgModel,
     pub plan: Vec<Step>,
     pub hours: HourModel,
     pub notes: Vec<String>,
@@ -505,12 +522,12 @@ pub fn analyze(repos: &[PathBuf], opts: &Options) -> Result<Insights, InsightsEr
     }
     if commits.is_empty() {
         return Err(InsightsError::Empty(format!(
-            "no commits in the last {} days",
+            "no commits in the last {} days of history; try a longer window with --days",
             opts.days
         )));
     }
     commits.sort_by_key(|c| c.time);
-    let area_fn = |f: &str| -> String {
+    let base_area = |f: &str| -> String {
         if multi {
             let (repo, rest) = f.split_once('/').unwrap_or((f, ""));
             let a = area_of(rest);
@@ -523,6 +540,40 @@ pub fn analyze(repos: &[PathBuf], opts: &Options) -> Result<Insights, InsightsEr
             area_of(f)
         }
     };
+    // Areas follow the code's own structure: an area holding more than a third of the work is
+    // split one level deeper (`tokio` becomes `tokio/runtime`, `tokio/sync`, ...).
+    let mut base_counts: HashMap<String, usize> = HashMap::new();
+    for c in commits.iter().filter(|c| !c.bot) {
+        let set: BTreeSet<String> = c.files.iter().map(|(f, _)| base_area(f)).collect();
+        for a in set {
+            *base_counts.entry(a).or_default() += 1;
+        }
+    }
+    let human_total = commits.iter().filter(|c| !c.bot).count();
+    let dominant: BTreeSet<String> = base_counts
+        .into_iter()
+        .filter(|(a, n)| a != "(root)" && *n >= 200 && *n * 3 > human_total)
+        .map(|(a, _)| a)
+        .collect();
+    let area_fn = |f: &str| -> String {
+        let a = base_area(f);
+        if !dominant.contains(&a) {
+            return a;
+        }
+        let rest = f
+            .strip_prefix(a.as_str())
+            .unwrap_or("")
+            .trim_start_matches('/');
+        let mut segs: Vec<&str> = rest.split('/').collect();
+        if segs.len() > 1 && matches!(segs[0], "src" | "lib" | "pkg" | "internal") {
+            segs.remove(0);
+        }
+        if segs.len() > 1 {
+            format!("{a}/{}", segs[0])
+        } else {
+            a
+        }
+    };
 
     // Rework: a fix touching a file another commit changed in the previous 14 days.
     const WINDOW: i64 = 14 * 86_400;
@@ -531,7 +582,12 @@ pub fn analyze(repos: &[PathBuf], opts: &Options) -> Result<Insights, InsightsEr
     let mut followed_by_fix = vec![false; commits.len()];
     for (i, c) in commits.iter().enumerate() {
         if c.class == WorkClass::Fix && !c.bot {
-            for (f, _) in &c.files {
+            // Only source files count: re-touching a test or a doc is not a follow-up fix.
+            for (f, _) in c
+                .files
+                .iter()
+                .filter(|(f, _)| !lp_repo::is_test_path(f) && !is_doc(f))
+            {
                 if let Some(hist) = last_touch.get(f) {
                     for &(t, j) in hist.iter().rev() {
                         if c.time - t > WINDOW {
@@ -801,7 +857,8 @@ pub fn analyze(repos: &[PathBuf], opts: &Options) -> Result<Insights, InsightsEr
     teams.truncate(12);
 
     // Hotspots and many hands.
-    let mut file_stats: BTreeMap<String, (usize, usize, BTreeSet<String>)> = BTreeMap::new();
+    type FileStat = (usize, usize, BTreeSet<String>, Vec<String>);
+    let mut file_stats: BTreeMap<String, FileStat> = BTreeMap::new();
     for &i in &human {
         let c = &commits[i];
         for (f, _) in &c.files {
@@ -809,27 +866,31 @@ pub fn analyze(repos: &[PathBuf], opts: &Options) -> Result<Insights, InsightsEr
             e.0 += 1;
             if c.class == WorkClass::Fix {
                 e.1 += 1;
+                if e.3.len() < 8 {
+                    e.3.push(c.sha.clone());
+                }
             }
             e.2.insert(c.author.clone());
         }
     }
-    let to_hot = |(f, (ch, fx, au)): (&String, &(usize, usize, BTreeSet<String>))| Hotspot {
+    let to_hot = |(f, (ch, fx, au, shas)): (&String, &FileStat)| Hotspot {
         file: f.clone(),
         area: area_fn(f),
         changes: *ch,
         fixes: *fx,
         authors: au.len(),
+        fix_commits: shas.clone(),
     };
     let mut hotspots: Vec<Hotspot> = file_stats
         .iter()
-        .filter(|(f, s)| s.1 >= 2 && !lp_repo::is_test_path(f))
+        .filter(|(f, s)| s.1 >= 2 && !lp_repo::is_test_path(f) && !is_doc(f))
         .map(to_hot)
         .collect();
     hotspots.sort_by(|a, b| b.fixes.cmp(&a.fixes).then(b.changes.cmp(&a.changes)));
     hotspots.truncate(10);
     let mut many: Vec<Hotspot> = file_stats
         .iter()
-        .filter(|(f, s)| s.2.len() >= 6 && !lp_repo::is_test_path(f))
+        .filter(|(f, s)| s.2.len() >= 6 && !lp_repo::is_test_path(f) && !is_doc(f))
         .map(to_hot)
         .collect();
     many.sort_by(|a, b| b.authors.cmp(&a.authors).then(b.changes.cmp(&a.changes)));
@@ -850,20 +911,22 @@ pub fn analyze(repos: &[PathBuf], opts: &Options) -> Result<Insights, InsightsEr
     // Opportunities.
     let months = f64::from(opts.days) / 30.4;
     let h = &opts.hours;
-    let mut opp: BTreeMap<
-        &str,
-        (
-            String,
-            f64,
-            f64,
-            usize,
-            usize,
-            BTreeMap<String, usize>,
-            Vec<String>,
-            Vec<f64>,
-        ),
-    > = BTreeMap::new();
-    for c in &commits {
+    #[derive(Default)]
+    struct OppAcc {
+        workflow: String,
+        hours: f64,
+        share: f64,
+        changes: usize,
+        bots: usize,
+        areas: BTreeMap<String, usize>,
+        examples: Vec<String>,
+        sizes: Vec<f64>,
+        with_tests: usize,
+        with_tests_fixed: usize,
+        without_tests_fixed: usize,
+    }
+    let mut opp: BTreeMap<&str, OppAcc> = BTreeMap::new();
+    for (i, c) in commits.iter().enumerate() {
         let lines = c.lines();
         let tests = c.touches_tests();
         let kind: Option<(&str, &str, f64, f64)> = if is_dependency_update(&c.subject, &c.files) {
@@ -896,48 +959,51 @@ pub fn analyze(repos: &[PathBuf], opts: &Options) -> Result<Insights, InsightsEr
             }
         };
         if let Some((k, wf, hrs, share)) = kind {
-            let e = opp.entry(k).or_insert_with(|| {
-                (
-                    wf.to_string(),
-                    hrs,
-                    share,
-                    0,
-                    0,
-                    BTreeMap::new(),
-                    Vec::new(),
-                    Vec::new(),
-                )
+            let e = opp.entry(k).or_insert_with(|| OppAcc {
+                workflow: wf.to_string(),
+                hours: hrs,
+                share,
+                ..OppAcc::default()
             });
             if c.bot {
-                e.4 += 1;
+                e.bots += 1;
             } else {
-                e.3 += 1;
-                e.7.push(lines as f64);
-                if let Some((f, _)) = c.files.first() {
-                    *e.5.entry(area_fn(f)).or_default() += 1;
+                e.changes += 1;
+                e.sizes.push(lines as f64);
+                if tests {
+                    e.with_tests += 1;
+                    e.with_tests_fixed += usize::from(followed_by_fix[i]);
+                } else {
+                    e.without_tests_fixed += usize::from(followed_by_fix[i]);
                 }
-                if e.6.len() < 3 {
-                    e.6.push(c.subject.chars().take(90).collect());
+                if let Some((f, _)) = c.files.first() {
+                    *e.areas.entry(area_fn(f)).or_default() += 1;
+                }
+                if e.examples.len() < 3 {
+                    e.examples.push(c.subject.chars().take(90).collect());
                 }
             }
         }
     }
     let mut opportunities: Vec<Opportunity> = opp
         .into_iter()
-        .map(|(k, (wf, hrs, share, n, bots, areas_m, ex, mut sizes))| {
-            let mut ta: Vec<(String, usize)> = areas_m.into_iter().collect();
+        .map(|(k, mut e)| {
+            let mut ta: Vec<(String, usize)> = e.areas.into_iter().collect();
             ta.sort_by_key(|a| std::cmp::Reverse(a.1));
             Opportunity {
                 kind: k.to_string(),
-                workflow: wf,
-                changes: n,
-                already_automated: bots,
-                hours_per_change: hrs,
-                agent_share: share,
-                hours_per_month: n as f64 * hrs * share / months.max(0.1),
+                workflow: e.workflow,
+                changes: e.changes,
+                already_automated: e.bots,
+                hours_per_change: e.hours,
+                agent_share: e.share,
+                hours_per_month: e.changes as f64 * e.hours * e.share / months.max(0.1),
                 top_areas: ta.into_iter().take(3).map(|(a, _)| a).collect(),
-                examples: ex,
-                p90_lines: pct(&mut sizes, 0.9),
+                examples: e.examples,
+                p90_lines: pct(&mut e.sizes, 0.9),
+                with_tests: e.with_tests,
+                with_tests_followed_by_fix: e.with_tests_fixed,
+                without_tests_followed_by_fix: e.without_tests_fixed,
             }
         })
         .filter(|o| o.changes > 0)
@@ -945,91 +1011,32 @@ pub fn analyze(repos: &[PathBuf], opts: &Options) -> Result<Insights, InsightsEr
     opportunities.sort_by(|a, b| b.hours_per_month.total_cmp(&a.hours_per_month));
     let capacity: f64 = opportunities.iter().map(|o| o.hours_per_month).sum();
 
-    // Practices worth spreading.
-    let mut per: BTreeMap<String, (usize, usize, usize, usize, Vec<f64>)> = BTreeMap::new();
-    for &i in &human {
-        let c = &commits[i];
-        if !c.touches_source() || c.class == WorkClass::Docs {
-            continue;
-        }
-        let e = per.entry(c.author.clone()).or_default();
-        e.0 += 1;
-        if c.touches_tests() {
-            e.1 += 1;
-        }
-        if c.class != WorkClass::Fix {
-            e.2 += 1;
-            if followed_by_fix[i] {
-                e.3 += 1;
-            }
-        }
-        e.4.push(c.lines() as f64);
-    }
-    let mut people: Vec<(String, f64, f64, Vec<f64>, usize)> = per
-        .into_iter()
-        .filter(|(_, e)| e.0 >= 8)
-        .map(|(p, e)| (p, ratio(e.1, e.0), ratio(e.3, e.2.max(1)), e.4, e.0))
-        .collect();
-    let practice = if people.len() >= 6 {
-        people.sort_by(|a, b| (a.2 - a.1 * 0.5).total_cmp(&(b.2 - b.1 * 0.5)));
-        let k = (people.len() / 4).max(2);
-        let (top, rest) = people.split_at(k);
-        let avg = |g: &[(String, f64, f64, Vec<f64>, usize)],
-                   f: fn(&(String, f64, f64, Vec<f64>, usize)) -> f64| {
-            let w: usize = g.iter().map(|x| x.4).sum();
-            g.iter().map(|x| f(x) * x.4 as f64).sum::<f64>() / w.max(1) as f64
-        };
-        let tt = avg(top, |x| x.1);
-        let rt = avg(rest, |x| x.1);
-        let tf = avg(top, |x| x.2);
-        let rf = avg(rest, |x| x.2);
-        let mut ts: Vec<f64> = top.iter().flat_map(|x| x.3.clone()).collect();
-        let mut rs: Vec<f64> = rest.iter().flat_map(|x| x.3.clone()).collect();
-        let tm = median(&mut ts);
-        let rm = median(&mut rs);
-        let mut parts = Vec::new();
-        if tt > rt + 0.05 {
-            parts.push(format!(
-                "ship tests with {:.0}% of their changes (the rest: {:.0}%)",
-                tt * 100.0,
-                rt * 100.0
-            ));
-        }
-        if tm + 5.0 < rm {
-            parts.push(format!(
-                "keep changes small (median {tm:.0} lines vs {rm:.0})"
-            ));
-        }
-        let statement = format!(
-            "The {k} most reliable contributors' changes are followed by a fix {:.0}% of the time, against {:.0}% for the other {}. They {}. Launchpad can make that everyone's way of working: {}.",
-            tf * 100.0,
-            rf * 100.0,
-            rest.len(),
-            if parts.is_empty() {
-                "work in the same way, with fewer follow-up fixes".to_string()
-            } else {
-                parts.join(" and ")
-            },
-            if tt > rt + 0.05 {
-                "the test-first workflow states the tests before the code, and its proof is checked on every run"
-            } else {
-                "a size budget on every workflow keeps each change reviewable"
-            },
-        );
-        Some(Practice {
-            contributors_compared: people.len(),
-            top_group: k,
-            top_tests_share: tt,
-            rest_tests_share: rt,
-            top_followed_by_fix: tf,
-            rest_followed_by_fix: rf,
-            top_median_lines: tm,
-            rest_median_lines: rm,
-            statement,
+    // Habits worth spreading, measured on changes rather than people.
+    let facts: Vec<habits::ChangeFacts<'_>> = human
+        .iter()
+        .map(|&i| &commits[i])
+        .zip(human.iter())
+        .filter(|(c, _)| c.touches_source() && c.class != WorkClass::Docs)
+        .map(|(c, &i)| habits::ChangeFacts {
+            sha: &c.sha,
+            lines: c.lines(),
+            tests: c.touches_tests(),
+            files: c
+                .files
+                .iter()
+                .filter(|(f, _)| !lp_repo::is_test_path(f) && !is_doc(f))
+                .count(),
+            areas: c
+                .files
+                .iter()
+                .filter(|(f, _)| !lp_repo::is_test_path(f))
+                .map(|(f, _)| area_fn(f))
+                .collect::<BTreeSet<_>>()
+                .len(),
+            followed_by_fix: followed_by_fix[i],
         })
-    } else {
-        None
-    };
+        .collect();
+    let habits = habits::habits(&facts);
 
     // Summary.
     let mut sizes: Vec<f64> = human.iter().map(|&i| commits[i].lines() as f64).collect();
@@ -1119,11 +1126,11 @@ pub fn analyze(repos: &[PathBuf], opts: &Options) -> Result<Insights, InsightsEr
             hours_per_month: Some(o.hours_per_month),
         });
     }
-    if let Some(p) = &practice {
+    if let Some(hb) = habits.iter().find(|h| h.helps && h.confidence != "thin") {
         plan.push(Step {
-            title: "Spread what your best contributors already do".into(),
-            detail: p.statement.clone(),
-            command: Some("launchpad adopt".into()),
+            title: format!("Make \"{}\" how everyone works", hb.title.to_lowercase()),
+            detail: hb.statement.clone(),
+            command: Some("launchpad insights --propose".into()),
             hours_per_month: None,
         });
     }
@@ -1147,10 +1154,10 @@ pub fn analyze(repos: &[PathBuf], opts: &Options) -> Result<Insights, InsightsEr
         plan.push(Step {
             title: "Put the hotspots under a stricter workflow".into(),
             detail: format!(
-                "{} was fixed {} times in {} changes by {} people. Changes there get a review packet and a size budget.",
+                "{} was fixed {} times in {} changes by {} people. Each change there starts with a failing test that shows the problem, then the smallest fix.",
                 hs.file, hs.fixes, hs.changes, hs.authors
             ),
-            command: Some("launchpad workflows new hotspot --from safe-refactor".into()),
+            command: Some("launchpad insights --propose".into()),
             hours_per_month: None,
         });
     }
@@ -1162,6 +1169,37 @@ pub fn analyze(repos: &[PathBuf], opts: &Options) -> Result<Insights, InsightsEr
             hours_per_month: None,
         });
     }
+
+    let newest = commits.last().map_or(0, |c| c.time);
+    let org_changes: Vec<org::OrgChange<'_>> = human
+        .iter()
+        .map(|&i| {
+            let c = &commits[i];
+            let src: Vec<&str> = c
+                .files
+                .iter()
+                .filter(|(f, _)| !lp_repo::is_test_path(f) && !is_doc(f))
+                .map(|(f, _)| f.as_str())
+                .collect();
+            org::OrgChange {
+                time: c.time,
+                author: &c.author,
+                sha: &c.sha,
+                areas: src.iter().map(|f| area_fn(f)).collect(),
+                files: src,
+                followed_by_fix: followed_by_fix[i],
+            }
+        })
+        .filter(|c| !c.areas.is_empty())
+        .collect();
+    let org_model = org::model(
+        &org_changes,
+        &org::OrgContext {
+            declared: &opts.declared_teams,
+            newest,
+        },
+        &mut |a| labeler.label(a),
+    );
 
     let mut notes = vec![format!(
         "Read from git alone: {} commits by {} contributors over {} days. Contributors are shown as anonymous labels{}.",
@@ -1178,6 +1216,15 @@ pub fn analyze(repos: &[PathBuf], opts: &Options) -> Result<Insights, InsightsEr
     if merges < 3 {
         notes.push("This repository squash-merges or rebases, so lead time needs the forge's review data (through an MCP server); it is not estimated here.".into());
     }
+    if human.len() < 100 {
+        notes.push(format!(
+            "Only {} changes by people in {} days: findings are marked thin until there is more history. A longer window may help: --days {}.",
+            human.len(),
+            opts.days,
+            (opts.days * 4).min(3650)
+        ));
+    }
+    notes.push("Habits compare changes, not people, and show association in this history, not proof of cause.".into());
     if bot_commits > 0 {
         notes.push(format!(
             "{bot_commits} commits by bots are counted as already automated."
@@ -1194,9 +1241,81 @@ pub fn analyze(repos: &[PathBuf], opts: &Options) -> Result<Insights, InsightsEr
         opportunities,
         capacity_hours_per_month: capacity,
         capacity_engineers: capacity / 140.0,
-        practice,
+        habits,
+        org: org_model,
         plan,
         hours: opts.hours.clone(),
         notes,
     })
+}
+
+/// [`analyze`] for one repository, cached under `.launchpad/cache/` by the commit at HEAD and
+/// the options, so a second look at an unchanged repository costs a file read.
+pub fn analyze_cached(repo: &Path, opts: &Options) -> Result<Insights, InsightsError> {
+    let head = git(repo, &["rev-parse", "HEAD"])
+        .map(|h| h.trim().to_string())
+        .unwrap_or_default();
+    if head.is_empty() {
+        return analyze(&[repo.to_path_buf()], opts);
+    }
+    let key = format!(
+        "insights-{}-{}-{}-{}-{}-{}.json",
+        env!("CARGO_PKG_VERSION"),
+        &head[..head.len().min(16)],
+        opts.days,
+        opts.max_commits,
+        u8::from(opts.names),
+        (serde_json::to_string(&opts.hours).unwrap_or_default()
+            + &serde_json::to_string(&opts.declared_teams).unwrap_or_default())
+            .bytes()
+            .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+                (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+            })
+    );
+    let dir = repo.join(".launchpad").join("cache");
+    let path = dir.join(&key);
+    if let Some(ins) = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Insights>(&t).ok())
+    {
+        return Ok(ins);
+    }
+    let ins = analyze(&[repo.to_path_buf()], opts)?;
+    if std::fs::create_dir_all(&dir).is_ok() {
+        // The cache ignores itself, so it is never committed in any repository.
+        let ignore = dir.join(".gitignore");
+        if !ignore.exists() {
+            let _ = std::fs::write(&ignore, "*\n");
+        }
+        if let Ok(old) = std::fs::read_dir(&dir) {
+            for e in old.flatten() {
+                let n = e.file_name().to_string_lossy().into_owned();
+                if n.starts_with("insights-") && n != key {
+                    let _ = std::fs::remove_file(e.path());
+                }
+            }
+        }
+        if let Ok(text) = serde_json::to_string(&ins) {
+            let _ = std::fs::write(&path, text);
+        }
+    }
+    Ok(ins)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::renamed_to;
+
+    #[test]
+    fn renames_resolve_to_the_new_path() {
+        assert_eq!(
+            renamed_to("tokio/{src => examples_old}/x.rs"),
+            "tokio/examples_old/x.rs"
+        );
+        assert_eq!(renamed_to("{a => b}/c.rs"), "b/c.rs");
+        assert_eq!(renamed_to("src/{old.rs => new.rs}"), "src/new.rs");
+        assert_eq!(renamed_to("a/{ => sub}/c.rs"), "a/sub/c.rs");
+        assert_eq!(renamed_to("old.rs => new.rs"), "new.rs");
+        assert_eq!(renamed_to("plain/path.rs"), "plain/path.rs");
+    }
 }

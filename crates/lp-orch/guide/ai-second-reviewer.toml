@@ -1,0 +1,28 @@
+name = "ai-second-reviewer"
+title = "A model as the second reviewer on most changes (as Uber describes uReview)"
+status = "draft"
+summary = "Every eligible change gets a model review before people look: separate reviewers for bugs, house rules and security, then filters that drop low-confidence and duplicate comments, so engineers keep reading them. Uber reported that engineers who rated its comments marked 75% of them useful."
+built_from = "Public writing by Uber engineers; not checked with anyone at Uber; no endorsement implied."
+sources = ["https://www.uber.com/blog/ureview/"]
+flow = [
+  "Skip files that carry little signal: configuration, generated code, experiments",
+  "Specialised reviewers look for bugs, departures from house rules, and security issues",
+  "Filter: drop low-confidence and duplicate comments",
+  "Post what remains; people review as usual",
+  "Measure whether comments were addressed and tune the filters",
+]
+roles = ["Every author gets a model reviewer", "People still approve"]
+prerequisites = ["A registry of the team's coding rules", "A way to measure whether comments were addressed"]
+fits = ["High change volume where reviewers are overloaded"]
+does_not_fit = ["Teams that cannot afford a model call on every change"]
+
+[orchestration]
+name = "AI second reviewer"
+description = "A model reviews every change before people; house rules checked on each."
+
+[orchestration.defaults]
+workflow = "change"
+rigour = "strict"
+reviewers = ["owner"]
+agents = true
+conventions = true

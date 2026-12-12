@@ -1,0 +1,36 @@
+name = "one-shot-unattended"
+title = "One-shot, unattended agents (as Stripe describes Minions)"
+status = "draft"
+summary = "An engineer hands a task to an agent and walks away. The agent works in an isolated machine, loops on linters locally, gets at most two CI rounds, and a person reviews the pull request. No human-written code; every change human-reviewed."
+built_from = "Public writing by Stripe engineers; not checked with anyone at Stripe; no endorsement implied."
+sources = [
+  "https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents",
+  "https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents-part-2",
+]
+flow = [
+  "A task arrives from chat or a ticket; the agent runs unattended in an isolated, pre-warmed machine",
+  "Workflows mix deterministic steps (run linters, push) with agent steps (implement, fix CI)",
+  "Linters run locally in a loop before anything is pushed",
+  "First CI run; automatic fixes applied; remaining failures get one more agent attempt",
+  "Second CI run, then the branch goes to a person",
+  "The engineer opens the pull request and asks another engineer to review",
+]
+roles = ["The engineer who asked owns the change", "A second engineer reviews"]
+prerequisites = [
+  "Isolated environments with no production data or access",
+  "A large, fast test suite the agent can lean on",
+  "Rules scoped to directories rather than one global rules file",
+]
+fits = ["Many small, well-specified tasks", "Organisations with strong CI and isolated dev environments"]
+does_not_fit = ["Codebases without fast tests", "Work that needs a person to steer midway"]
+
+[orchestration]
+name = "One-shot, unattended"
+description = "Free checks and CI, a bounded number of fix rounds, then a second engineer reviews."
+
+[orchestration.defaults]
+workflow = "change"
+rigour = "light"
+reviewers = ["team"]
+agents = true
+conventions = true

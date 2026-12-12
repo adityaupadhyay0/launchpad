@@ -20,6 +20,25 @@ fn titles_are_classified() {
         ("Add tests for the ledger", WorkClass::Test),
         ("bump serde", WorkClass::Chore),
         ("Add a --version flag", WorkClass::Feature),
+        (
+            "io: fix a panic when the reader closes early",
+            WorkClass::Fix,
+        ),
+        (
+            "net/http: correct the timeout on idle conns",
+            WorkClass::Fix,
+        ),
+        ("rt, macros: avoid a deadlock in block_on", WorkClass::Fix),
+        (
+            "sync: rename the watch receiver method",
+            WorkClass::Refactor,
+        ),
+        ("io: add AsyncReadExt::read_buf", WorkClass::Feature),
+        ("Revert \"io: speed up copy\"", WorkClass::Fix),
+        (
+            "Note: this is a long sentence about something else entirely",
+            WorkClass::Feature,
+        ),
     ];
     for (title, class) in cases {
         assert_eq!(classify_title(title), class, "{title}");

@@ -336,48 +336,6 @@ fn parse_request(stream: &TcpStream) -> Result<ParsedRequest, HttpResponse> {
 }
 
 fn dispatch(req: &ParsedRequest, surface: &Surface, token: Option<&str>) -> HttpResponse {
-    if req.path == "/insights" {
-        if req.method != "GET" {
-            return error_response(405, "method_not_allowed", "method not allowed");
-        }
-        let saved = surface.root().join(".launchpad/insights/index.html");
-        let body = match std::fs::read(&saved) {
-            Ok(b) => b,
-            Err(_) => match lp_insights::analyze(
-                &[surface.root().to_path_buf()],
-                &lp_insights::Options::default(),
-            ) {
-                Ok(ins) => lp_insights::insights_html(&ins).into_bytes(),
-                Err(e) => return error_response(500, "insights_failed", &e.to_string()),
-            },
-        };
-        return HttpResponse {
-            status: 200,
-            content_type: "text/html; charset=utf-8",
-            body,
-        };
-    }
-    if req.path == "/workflows" {
-        if req.method != "GET" {
-            return error_response(405, "method_not_allowed", "method not allowed");
-        }
-        return HttpResponse {
-            status: 200,
-            content_type: "text/html; charset=utf-8",
-            body: include_str!("studio.html").as_bytes().to_vec(),
-        };
-    }
-    if matches!(req.path.as_str(), "/" | "/view") {
-        if req.method != "GET" {
-            return error_response(405, "method_not_allowed", "method not allowed");
-        }
-        return HttpResponse {
-            status: 200,
-            content_type: "text/html; charset=utf-8",
-            body: include_str!("view.html").as_bytes().to_vec(),
-        };
-    }
-
     if req.path == "/.well-known/oauth-protected-resource" {
         return match oauth() {
             Some(o) => json_response(200, o.metadata(req.host.as_deref().unwrap_or("localhost"))),
@@ -706,13 +664,13 @@ mod tests {
     }
 
     #[test]
-    fn view_routes_are_served_without_token_while_data_routes_require_it() {
+    fn there_are_no_pages_and_every_route_requires_the_token() {
         let dir = tempfile::tempdir().expect("tempdir");
         let surface = Arc::new(Surface::new(dir.path(), false));
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let addr = listener.local_addr().expect("addr").to_string();
         let h = std::thread::spawn(move || {
-            serve_http(surface, listener, Some("s3cret".to_string()), Some(3)).expect("serve");
+            serve_http(surface, listener, Some("s3cret".to_string()), Some(5)).expect("serve");
         });
 
         let get_raw = |path: &str| {
@@ -727,16 +685,11 @@ mod tests {
             resp
         };
 
-        let root = get_raw("/");
-        assert!(root.starts_with("HTTP/1.1 200"), "{root}");
-        assert!(
-            root.to_ascii_lowercase()
-                .contains("content-type: text/html")
-        );
-
-        let view = get_raw("/view");
-        assert!(view.starts_with("HTTP/1.1 200"), "{view}");
-        assert!(view.contains("<title>Launchpad</title>"));
+        // Launchpad serves operations, not pages: the studio is in the terminal.
+        for page in ["/", "/view", "/workflows", "/insights"] {
+            let r = get_raw(page);
+            assert!(!r.to_ascii_lowercase().contains("text/html"), "{page}: {r}");
+        }
 
         let health = get_raw("/v1/health");
         assert!(health.starts_with("HTTP/1.1 401"), "{health}");

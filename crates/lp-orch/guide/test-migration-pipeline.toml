@@ -1,0 +1,27 @@
+name = "test-migration-pipeline"
+title = "A test migration as a pipeline of checked steps (as Airbnb describes moving to React Testing Library)"
+status = "draft"
+summary = "Each file goes through a pipeline: rewrite, then make it pass each check in turn, retrying with more context when a check fails. Airbnb reported about 3,500 test files moved in six weeks, against an estimate of a year and a half by hand."
+built_from = "Public writing by Airbnb engineers; not checked with anyone at Airbnb; no endorsement implied."
+sources = ["https://airbnb.tech/?p=366"]
+flow = [
+  "Rewrite the file to the new framework",
+  "Make it pass the test runner, then the linter and type checker, one check at a time",
+  "When a check fails, retry with the error and more surrounding context",
+  "Files that still fail are left for engineers",
+]
+roles = ["A small team runs the pipeline", "Engineers finish what the pipeline cannot"]
+prerequisites = ["Each check runnable on one file"]
+fits = ["Many files with the same kind of change and a check for each"]
+does_not_fit = ["Changes with no automatic way to tell success"]
+
+[orchestration]
+name = "Test migration pipeline"
+description = "Checked steps per file, retries with context, people finish the rest."
+
+[orchestration.defaults]
+workflow = "test-first"
+rigour = "light"
+reviewers = ["team"]
+agents = true
+conventions = true

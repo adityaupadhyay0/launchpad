@@ -1,0 +1,30 @@
+name = "assisted-migrations"
+title = "Large migrations with deterministic search and model edits (as Google describes them)"
+status = "draft"
+summary = "Find every place that needs changing with code search and syntax-tree tools, let a model propose the edits, validate them in several stages, and have engineers review. Prompting alone was not enough; the mix of deterministic tools and models was."
+built_from = "Papers by Google engineers; not checked with anyone at Google; no endorsement implied."
+sources = [
+  "https://arxiv.org/abs/2501.06972",
+  "https://arxiv.org/abs/2504.09691",
+]
+flow = [
+  "Find the locations deterministically: code search, references, heuristics",
+  "A model proposes the change for each location",
+  "Validate in stages: it builds, tests pass, the change stays in scope",
+  "Engineers review the changes in batches",
+]
+roles = ["One engineer can drive a migration end to end", "Code owners review"]
+prerequisites = ["Code search or a reference index", "Builds and tests that run per change"]
+fits = ["Type changes, API moves and other repetitive edits in a large codebase"]
+does_not_fit = ["Changes where finding the locations is itself the hard judgement"]
+
+[orchestration]
+name = "Assisted migrations"
+description = "Deterministic discovery, model edits, staged validation, owner review."
+
+[orchestration.defaults]
+workflow = "safe-refactor"
+rigour = "standard"
+reviewers = ["owner"]
+agents = true
+conventions = true

@@ -1,0 +1,24 @@
+[package]
+name = "lp-orch"
+description = "Launchpad orchestrations: how a team's whole way of working fits together (workflows, rigour, reviewers and limits per area), intents, a record of every decision, and team measures"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+lp-learn.workspace = true
+lp-org.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

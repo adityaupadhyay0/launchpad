@@ -123,9 +123,96 @@ fn an_organisation_is_read_from_its_history() {
     }
     let md = insights_markdown(&ins);
     assert!(md.contains("## The plan"));
-    let html = insights_html(&ins);
-    assert!(html.starts_with("<!DOCTYPE html>"));
-    assert!(!html.contains("http://") && !html.contains("https://"));
+    // Every hotspot cites the fixes it rests on, and documentation is never a hotspot.
+    let hot = ins
+        .hotspots
+        .iter()
+        .find(|h| h.file == "packages/ui/src/view.tsx")
+        .unwrap();
+    assert_eq!(hot.fix_commits.len(), hot.fixes.min(8));
+    assert!(ins.hotspots.iter().all(|h| !h.file.ends_with(".md")));
+    // Habits are measured on changes, each with its sample sizes and a confidence.
+    assert_eq!(ins.habits.len(), 3, "{:?}", ins.habits);
+    for h in &ins.habits {
+        assert_eq!(
+            h.with_changes + h.without_changes,
+            ins.habits[0].with_changes + ins.habits[0].without_changes
+        );
+        assert!(["strong", "moderate", "thin"].contains(&h.confidence.as_str()));
+    }
+    // The hotspot workflow reproduces the problem first, under a tight budget.
+    let guard = proposed
+        .iter()
+        .find(|(f, _)| f == "hotspot-guard.toml")
+        .map(|(_, t)| t.clone())
+        .unwrap();
+    assert!(guard.contains("reproduces the problem") && guard.contains("max_changed_lines = 90"));
+    // Findings point at proposed workflows and carry their evidence.
+    let stems: Vec<String> = proposed.iter().map(|(f, _)| f.clone()).collect();
+    let fs = findings(&ins, &stems);
+    assert!(!fs.is_empty() && fs.len() <= 3);
+    for f in &fs {
+        assert!(stems.contains(&format!("{}.toml", f.workflow)), "{f:?}");
+    }
+    assert!(
+        fs.iter()
+            .any(|f| f.kind == "hotspot" && !f.evidence.is_empty())
+    );
+    // A second look at an unchanged repository comes from the cache, identical.
+    let opts = Options {
+        days: 365,
+        ..Options::default()
+    };
+    let a = analyze_cached(r, &opts).unwrap();
+    assert!(r.join(".launchpad/cache").is_dir());
+    assert_eq!(
+        std::fs::read_to_string(r.join(".launchpad/cache/.gitignore")).unwrap(),
+        "*\n"
+    );
+    let b = analyze_cached(r, &opts).unwrap();
+    let c = analyze_cached(r, &opts).unwrap();
+    assert_eq!(
+        serde_json::to_string(&b).unwrap(),
+        serde_json::to_string(&c).unwrap()
+    );
+    assert_eq!(a.summary.commits, b.summary.commits);
+    assert_eq!(a.hotspots.len(), b.hotspots.len());
+    assert_eq!(a.habits[0].statement, b.habits[0].statement);
+    // The organisation: two groups of people, so two inferred teams, each responsible for the
+    // area it works in; declared ownership replaces the inference.
+    let o = &ins.org;
+    assert_eq!(o.mode, "team", "{o:?}");
+    assert_eq!(o.teams.len(), 2, "{:?}", o.teams);
+    assert!(
+        o.teams
+            .iter()
+            .all(|t| t.source == "inferred" && t.members.len() == 3)
+    );
+    assert!(!o.sentence.is_empty());
+    let declared = analyze(
+        &[r.to_path_buf()],
+        &Options {
+            days: 365,
+            declared_teams: vec![
+                ("web".into(), vec!["packages/ui".into()]),
+                ("backend".into(), vec!["packages/api/".into()]),
+            ],
+            ..Options::default()
+        },
+    )
+    .unwrap();
+    assert!(declared.org.declared);
+    let names: Vec<&str> = declared.org.teams.iter().map(|t| t.name.as_str()).collect();
+    assert!(
+        names.contains(&"web") && names.contains(&"backend"),
+        "{names:?}"
+    );
+    // Levels: the free ones are on, the paid ones say what they cost and wait.
+    let plan = intelligence_plan(&ins, Goal::Team, &Prices::default());
+    assert_eq!(plan.len(), 6);
+    assert!(plan.iter().take(3).all(|l| l.usd == 0.0 && l.local));
+    let classify = plan.iter().find(|l| l.id == 4).unwrap();
+    assert!(classify.usd > 0.0 && classify.cost.contains('$') && !classify.local);
     assert_eq!(area_of("packages/ui/src/a.ts"), "packages/ui");
     assert_eq!(area_of("tsdb/head.go"), "tsdb");
     assert_eq!(area_of("README.md"), "(root)");
